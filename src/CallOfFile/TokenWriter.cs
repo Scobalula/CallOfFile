@@ -1,4 +1,4 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Philip Maher
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
@@ -153,6 +153,14 @@ namespace CallOfFile
         /// <param name="intVal">Token value</param>
         /// <param name="strVal">Token value</param>
         public abstract void WriteUShortString(string name, uint hash, ushort intVal, string strVal);
+
+        /// <summary>
+        /// Writes the token
+        /// </summary>
+        /// <param name="name">Name of the token</param>
+        /// <param name="intVal">Token value</param>
+        /// <param name="strVal">Token value</param>
+        public abstract void WriteIntString(string name, uint hash, int intVal, string strVal);
 
         /// <summary>
         /// Writes the token

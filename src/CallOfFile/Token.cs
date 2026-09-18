@@ -1,4 +1,4 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Philip Maher
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
@@ -59,7 +59,7 @@ namespace CallOfFile
             new Token("COLOR",            TokenDataType.Vector48Bit,      0x6DD8),
             new Token("FIRSTFRAME",       TokenDataType.UShort,           0xBCD4),
             new Token("FRAME",            TokenDataType.UInt,             0xC723),
-            new Token("FRAME",            TokenDataType.Unk4,             0x1675),
+            new Token("FRAME",            TokenDataType.IntString,             0x1675),
             new Token("FRAMERATE",        TokenDataType.UShort,           0x92D3),
             new Token("GLOW",             TokenDataType.Vector2,          0xFE0C),
             new Token("INCANDESCENCE",    TokenDataType.Vector4,          0x4265),
@@ -190,6 +190,26 @@ namespace CallOfFile
                         // Bone Index
                         case 0xDD9A:
                             if (tokens.Count != 2)
+                                continue;
+                            break;
+                        // Part Index
+                        case 0x745A:
+                            if (tokens.Count != 2)
+                                continue;
+                            break;
+                        // Part Definition
+                        case 0x360B:
+                            if (tokens.Count != 3)
+                                continue;
+                            break;
+                        // Animation Frame
+                        case 0xC723:
+                            if (tokens.Count != 2)
+                                continue;
+                            break;
+                        // Notetrack Frame
+                        case 0x1675:
+                            if (tokens.Count != 3)
                                 continue;
                             break;
                     }

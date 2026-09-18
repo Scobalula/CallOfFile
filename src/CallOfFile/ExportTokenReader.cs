@@ -1,4 +1,4 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Philip Maher
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
@@ -129,6 +129,12 @@ namespace CallOfFile
                             return new TokenDataBoneWeight(
                                 ushort.Parse(TokenList[1]),
                                 float.Parse(TokenList[2]), token);
+                        }
+                    case TokenDataType.IntString:
+                        {
+                            return new TokenDataUIntString(
+                                uint.Parse(TokenList[1]),
+                                TokenList[2], token);
                         }
                     case TokenDataType.Tri:
                     case TokenDataType.Tri16:
