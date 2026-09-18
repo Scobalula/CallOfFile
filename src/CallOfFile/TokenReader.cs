@@ -50,10 +50,7 @@ namespace CallOfFile
         {
             while (true)
             {
-                var nextToken = RequestNextToken();
-
-                if (nextToken == null)
-                    throw new EndOfStreamException();
+                var nextToken = RequestNextToken() ?? throw new EndOfStreamException();
                 if (nextToken.Token.Name == "//")
                     continue;
                 if (names.Contains(nextToken.Token.Name) && nextToken is T expectedToken)

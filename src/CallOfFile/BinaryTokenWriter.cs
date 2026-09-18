@@ -1,4 +1,4 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using K4os.Compression.LZ4;
 
 namespace CallOfFile
@@ -16,14 +17,19 @@ namespace CallOfFile
     /// </summary>
     public sealed class BinaryTokenWriter : TokenWriter
     {
+        internal static readonly byte[] _lz4Magic = { 0x2A, 0x4C, 0x5A, 0x34, 0x2A };
+        internal byte[] _outputBuffer;
+        internal int _position;
+        internal Stream _output;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="BinaryTokenWriter"/> class.
         /// </summary>
         /// <param name="fileName">File to write to.</param>
         public BinaryTokenWriter(string fileName)
         {
-            OutputBuffer = new byte[65535];
-            Output = File.Create(fileName);
+            _outputBuffer = new byte[65535];
+            _output = File.Create(fileName);
         }
 
         /// <summary>
@@ -32,8 +38,8 @@ namespace CallOfFile
         /// <param name="stream">Stream to write to.</param>
         public BinaryTokenWriter(Stream stream)
         {
-            OutputBuffer = new byte[65535];
-            Output = stream;
+            _outputBuffer = new byte[65535];
+            _output = stream;
         }
 
         /// <inheritdoc/>
@@ -170,6 +176,7 @@ namespace CallOfFile
         public override void WriteTri16(string name, uint hash, int objectIndex, int materialIndex)
         {
             WriteHash((ushort)hash);
+            Write((ushort)0);
             Write((ushort)objectIndex);
             Write((ushort)materialIndex);
         }
@@ -206,6 +213,15 @@ namespace CallOfFile
         }
 
         /// <inheritdoc/>
+        public override void WriteIntString(string name, uint hash, int intVal, string strVal)
+        {
+            WriteHash((ushort)hash);
+            Align(4);
+            Write(intVal);
+            WriteString(strVal);
+        }
+
+        /// <inheritdoc/>
         public override void WriteUShortStringX3(string name, uint hash, ushort intVal, string strVal1, string strVal2, string strVal3)
         {
             WriteHash((ushort)hash);
@@ -223,78 +239,39 @@ namespace CallOfFile
                 try
                 {
                     // Dump our final buffer.
-                    var result = new byte[LZ4Codec.MaximumOutputSize(CurrentOutputPosition)];
-                    var resultSize = LZ4Codec.Encode(OutputBuffer, 0, CurrentOutputPosition, result, 0, result.Length);
-                    Output.Write(LZ4Magic, 0, LZ4Magic.Length);
-                    Output.Write(BitConverter.GetBytes(CurrentOutputPosition), 0, 4);
-                    Output.Write(result, 0, resultSize);
+                    var result = new byte[LZ4Codec.MaximumOutputSize(_position)];
+                    var resultSize = LZ4Codec.Encode(_outputBuffer, 0, _position, result, 0, result.Length);
+                    _output.Write(_lz4Magic, 0, _lz4Magic.Length);
+                    _output.Write(BitConverter.GetBytes(_position), 0, 4);
+                    _output.Write(result, 0, resultSize);
                 }
                 finally
                 {
-                    Output.Dispose();
+                    _output.Dispose();
                 }
             }
         }
 
-        #region Internal
-        /// <summary>
-        /// The LZ4 Magic.
-        /// </summary>
-        internal static readonly byte[] LZ4Magic = { 0x2A, 0x4C, 0x5A, 0x34, 0x2A };
-
-        /// <summary>
-        /// Gets or Sets the output buffer.
-        /// </summary>
-        internal byte[] OutputBuffer { get; set; }
-
-        /// <summary>
-        /// Gets or Sets the current output position.
-        /// </summary>
-        internal int CurrentOutputPosition { get; set; }
-
-        /// <summary>
-        /// Gets or Sets the output stream.
-        /// </summary>
-        internal Stream Output { get; set; }
-
-        /// <summary>
-        /// Aligns the buffer.
-        /// </summary>
-        /// <param name="alignment">The size to align the output to.</param>
         internal void Align(int alignment)
         {
             alignment -= 1;
-            CurrentOutputPosition = ~alignment & CurrentOutputPosition + alignment;
+            _position = ~alignment & _position + alignment;
         }
 
-
-        /// <summary>
-        /// Writes a hash to the underlying buffer.
-        /// </summary>
-        /// <param name="hash">Value to write.</param>
         internal void WriteHash(ushort hash)
         {
             Align(4);
             Write(hash);
         }
 
-        /// <summary>
-        /// Writes a UTF-8 string to the underlying buffer.
-        /// </summary>
-        /// <param name="value">Value to write.</param>
         internal void WriteString(string value)
         {
             Align(4);
-            foreach (var c in value)
-                Write((byte)char.ToLower(c));
+            foreach (byte valueByte in Encoding.UTF8.GetBytes(value))
+                Write(valueByte);
             Write((byte)0);
         }
 
-        /// <summary>
-        /// Writes data to the underlying buffer.
-        /// </summary>
-        /// <typeparam name="T">The type to write, this must be a unmanaged type.</typeparam>
-        /// <param name="val">The value to write.</param>
         internal void Write<T>(T val) where T : unmanaged
         {
             Span<T> buf = stackalloc T[1]
@@ -309,31 +286,25 @@ namespace CallOfFile
             {
                 for (int i = 0; i < byteCount; i++)
                 {
-                    OutputBuffer[CurrentOutputPosition++] = asBytes[i];
+                    _outputBuffer[_position++] = asBytes[i];
                 }
             }
             else
             {
-                var dst = OutputBuffer.AsSpan().Slice(CurrentOutputPosition, byteCount);
+                var dst = _outputBuffer.AsSpan().Slice(_position, byteCount);
                 asBytes.CopyTo(dst);
-                CurrentOutputPosition += byteCount;
+                _position += byteCount;
             }
         }
 
-
-        /// <summary>
-        /// Resizes the output buffer if we have more data to write.
-        /// </summary>
-        /// <param name="sizeOf">The size of the value being read.</param>
         internal void Resize(int sizeOf)
         {
-            if (CurrentOutputPosition + sizeOf < OutputBuffer.Length)
+            if (_position + sizeOf < _outputBuffer.Length)
                 return;
-            var newSize = OutputBuffer.Length * 2;
+            var newSize = _outputBuffer.Length * 2;
             var newArray = new byte[newSize];
-            Buffer.BlockCopy(OutputBuffer, 0, newArray, 0, OutputBuffer.Length);
-            OutputBuffer = newArray;
+            Buffer.BlockCopy(_outputBuffer, 0, newArray, 0, _outputBuffer.Length);
+            _outputBuffer = newArray;
         }
-        #endregion
     }
 }

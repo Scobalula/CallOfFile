@@ -1,4 +1,4 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
@@ -162,15 +162,33 @@ namespace CallOfFile
                             Read<byte>(),
                             Read<byte>(), token);
                     }
+                case TokenDataType.Tri16:
+                    {
+                        var reserved = Read<ushort>();
+                        if (reserved != 0)
+                            throw new IOException($"Invalid TRI16 reserved value: {reserved}");
+                        return new TokenDataTri(
+                            Read<ushort>(),
+                            Read<ushort>(), token);
+                    }
                 case TokenDataType.UVSet:
                     {
                         var result = new TokenDataUVSet(token);
                         var uvSets = Read<ushort>();
+                        if (uvSets == 0)
+                            uvSets = 1;
                         for (int i = 0; i < uvSets; i++)
                             result.UVs.Add(new Vector2(
                                 Read<float>(),
                                 Read<float>()));
                         return result;
+                    }
+                case TokenDataType.IntString:
+                    {
+                        Align(4);
+                        return new TokenDataUIntString(
+                            Read<uint>(),
+                            ReadUTF8String(), token);
                     }
             }
 

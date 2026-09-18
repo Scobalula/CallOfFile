@@ -91,9 +91,9 @@ namespace CallOfFile
         UShortStringX3    = 15,
 
         /// <summary>
-        /// Unknown.
+        /// A token that holds an int and string.
         /// </summary>
-        Unk4              = 16,
+        IntString         = 16,
 
         /// <summary>
         /// A token that holds a bone info definition.
@@ -109,10 +109,5 @@ namespace CallOfFile
         /// A token that holds triangle information.
         /// </summary>
         Tri16             = 19,
-
-        /// <summary>
-        /// Unknown.
-        /// </summary>
-        Unk9              = 20,
     }
 }
