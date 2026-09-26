@@ -1,64 +1,35 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
+namespace CallOfFile;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-namespace CallOfFile
+/// <summary>
+/// A token without a value, and the base class for all tokens with values.
+/// </summary>
+/// <param name="token">The token.</param>
+public class TokenData(Token token)
 {
     /// <summary>
-    /// A class that holds a blank token.
+    /// Gets the token.
     /// </summary>
-    public class TokenData
+    public Token Token { get; } = token;
+
+    /// <summary>
+    /// Casts this token to the provided type, ensuring its name is one of the expected names.
+    /// </summary>
+    /// <typeparam name="T">The type to cast to.</typeparam>
+    /// <param name="names">The expected token names.</param>
+    /// <returns>This token as <typeparamref name="T"/>.</returns>
+    /// <exception cref="InvalidDataException">Thrown if the token does not match the type or any of the names.</exception>
+    public T Cast<T>(params ReadOnlySpan<string> names) where T : TokenData
     {
-        /// <summary>
-        /// Gets the token.
-        /// </summary>
-        public Token Token { get; private set; }
+        if (this is T result && names.Contains(Token.Name))
+            return result;
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TokenData"/> class.
-        /// </summary>
-        /// <param name="token">The token.</param>
-        public TokenData(Token token)
-        {
-            Token = token;
-        }
-
-        /// <summary>
-        /// Casts this <see cref="TokenData"/> to the provided type with strict checks.
-        /// </summary>
-        /// <typeparam name="T">The type to cast this to.</typeparam>
-        /// <param name="name">The name of the token we expect.</param>
-        /// <returns>Casted token data.</returns>
-        /// <exception cref="Exception">Thrown if this does not match the type or name.</exception>
-        public T Cast<T>(string name) where T : TokenData
-        {
-            if (Token.Name == name && this is T t)
-                return t;
-
-            throw new Exception($"Expected token {name} of type: {typeof(T)} but got {Token.Name} of type {Token.GetType()}");
-        }
-
-        /// <summary>
-        /// Casts this <see cref="TokenData"/> to the provided type with strict checks.
-        /// </summary>
-        /// <typeparam name="T">The type to cast this to.</typeparam>
-        /// <param name="names">The names of the token we expect.</param>
-        /// <returns>Casted token data.</returns>
-        /// <exception cref="Exception">Thrown if this does not match the type or name.</exception>
-        public T Cast<T>(IEnumerable<string> names) where T : TokenData
-        {
-            if (names.Contains(Token.Name) && this is T t)
-                return t;
-
-            throw new Exception($"Expected token {string.Join(" or ", names)} of type: {typeof(T)} but got {Token.Name} of type {Token.GetType()}");
-        }
-
-        /// <inheritdoc/>
-        public override string ToString() => Token.Name;
+        throw new InvalidDataException($"Expected token {string.Join(" or ", names)} of type {typeof(T).Name} but got {Token.Name} of type {GetType().Name}.");
     }
+
+    /// <inheritdoc/>
+    public override string ToString() => Token.Name;
 }

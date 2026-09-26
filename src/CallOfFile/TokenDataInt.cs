@@ -1,28 +1,18 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
+namespace CallOfFile;
 
-namespace CallOfFile
+/// <summary>
+/// A token that holds a signed integer.
+/// </summary>
+/// <param name="token">The token.</param>
+/// <param name="value">The value.</param>
+public sealed class TokenDataInt(Token token, int value) : TokenData(token)
 {
     /// <summary>
-    /// A class that holds a token with the provided data types.
+    /// Gets or sets the value.
     /// </summary>
-    public class TokenDataInt : TokenData
-    {
-        /// <summary>
-        /// Gets or Sets the value.
-        /// </summary>
-        public int Value { get; set; }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TokenDataInt"/> class.
-        /// </summary>
-        /// <param name="value">The value this token holds.</param>
-        /// <param name="token">The token.</param>
-        public TokenDataInt(int value, Token token) : base(token)
-        {
-            Value = value;
-        }
-    }
+    public int Value { get; set; } = value;
 }

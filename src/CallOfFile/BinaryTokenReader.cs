@@ -2,286 +2,134 @@
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
-using System;
-using System.IO;
+using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using K4os.Compression.LZ4;
 
-namespace CallOfFile
+namespace CallOfFile;
+
+/// <summary>
+/// A reader that consumes tokens from *_BIN files.
+/// </summary>
+/// <param name="data">The contents of a *_BIN file.</param>
+/// <exception cref="InvalidDataException">Thrown if the data is not a valid *_BIN file.</exception>
+public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
 {
+    private readonly byte[] _buffer = Decompress(data);
+
+    private int _position;
+
     /// <summary>
-    /// A class that provides methods to consume tokens from from *_BIN files.
+    /// Initializes a new instance of the <see cref="BinaryTokenReader"/> class.
     /// </summary>
-    public sealed class BinaryTokenReader : TokenReader
+    /// <param name="fileName">The path to the file to read from.</param>
+    public BinaryTokenReader(string fileName) : this(File.ReadAllBytes(fileName))
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="BinaryTokenReader"/> class.
-        /// </summary>
-        /// <param name="fileName">The path to the file to read from.</param>
-        public BinaryTokenReader(string fileName)
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="BinaryTokenReader"/> class. The stream is read to its end and is not disposed.
+    /// </summary>
+    /// <param name="stream">The stream to read from.</param>
+    public BinaryTokenReader(Stream stream) : this(ReadAllBytes(stream))
+    {
+    }
+
+    /// <inheritdoc/>
+    public override TokenData? ReadToken()
+    {
+        Align();
+
+        if (_position >= _buffer.Length)
+            return null;
+
+        var hash = Read<ushort>();
+        var token = Token.Find(hash) ?? throw new InvalidDataException($"Unrecognized token hash 0x{hash:X4} at offset {_position - 2}.");
+
+        return token.DataType switch
         {
-            using(var temp = File.OpenRead(fileName))
-                InputBuffer = Decompress(temp);
-        }
+            TokenDataType.Comment => new TokenDataComment(token, ReadString()),
+            TokenDataType.Section => new TokenData(token),
+            TokenDataType.Short => new TokenDataInt(token, Read<short>()),
+            TokenDataType.UShort => new TokenDataUInt(token, Read<ushort>()),
+            TokenDataType.Int => new TokenDataInt(token, ReadAligned<int>()),
+            TokenDataType.UInt => new TokenDataUInt(token, ReadAligned<uint>()),
+            TokenDataType.Float => new TokenDataFloat(token, ReadAligned<float>()),
+            TokenDataType.Vector2 => new TokenDataVector2(token, ReadAligned<Vector2>()),
+            TokenDataType.Vector3 => new TokenDataVector3(token, ReadAligned<Vector3>()),
+            TokenDataType.Vector4 => new TokenDataVector4(token, ReadAligned<Vector4>()),
+            TokenDataType.Vector316Bit => new TokenDataVector3(token, new Vector3(Read<short>(), Read<short>(), Read<short>()) / short.MaxValue),
+            TokenDataType.Vector48Bit => new TokenDataVector4(token, new Vector4(ReadAligned<byte>(), Read<byte>(), Read<byte>(), Read<byte>()) / byte.MaxValue),
+            TokenDataType.BoneWeight => new TokenDataBoneWeight(token, Read<ushort>(), Read<float>()),
+            TokenDataType.BoneInfo => new TokenDataBoneInfo(token, ReadAligned<int>(), Read<int>(), ReadString()),
+            TokenDataType.UVSet => new TokenDataUVSet(token, ReadUVs()),
+            TokenDataType.UShortString => new TokenDataUIntString(token, Read<ushort>(), ReadString()),
+            TokenDataType.UShortStringX3 => new TokenDataUIntStringX3(token, Read<ushort>(), ReadString(), ReadString(), ReadString()),
+            TokenDataType.IntString => new TokenDataUIntString(token, ReadAligned<uint>(), ReadString()),
+            TokenDataType.Tri => new TokenDataTri(token, Read<byte>(), Read<byte>()),
+            TokenDataType.Tri16 => new TokenDataTri(token, Read<ushort>(), Read<ushort>()),
+            _ => throw new UnreachableException(),
+        };
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="BinaryTokenReader"/> class.
-        /// </summary>
-        /// <param name="stream">The stream to read from.</param>
-        public BinaryTokenReader(Stream stream)
-        {
-            InputBuffer = Decompress(stream);
-        }
+    private static byte[] Decompress(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 9 || !data.StartsWith("*LZ4*"u8))
+            throw new InvalidDataException("Data is not a valid *_BIN file.");
 
-        /// <inheritdoc/>
-        public override TokenData RequestNextToken()
-        {
-            // No tokens left
-            if (InputPosition >= InputBuffer.Length)
-                return null;
+        var buffer = GC.AllocateUninitializedArray<byte>(BinaryPrimitives.ReadInt32LittleEndian(data[5..]));
 
-            Align(4);
+        if (LZ4Codec.Decode(data[9..], buffer) != buffer.Length)
+            throw new InvalidDataException("Failed to decompress *_BIN file.");
 
-            if (!Token.TryGetToken(Read<ushort>(), out var token))
-                throw new IOException("Unrecognized Token");
+        return buffer;
+    }
 
-            switch(token.DataType)
-            {
-                case TokenDataType.Comment:
-                    {
-                        Align(4);
-                        return new TokenDataComment(ReadUTF8String(), token);
-                    }
-                case TokenDataType.Section:
-                    {
-                        return new TokenData(token);
-                    }
-                case TokenDataType.BoneInfo:
-                    {
-                        Align(4);
-                        return new TokenDataBoneInfo(
-                            Read<int>(),
-                            Read<int>(),
-                            ReadUTF8String(), token);
-                    }
-                case TokenDataType.Short:
-                    {
-                        Align(2);
-                        return new TokenDataInt(Read<short>(), token);
-                    }
-                case TokenDataType.UShortString:
-                    {
-                        Align(2);
-                        return new TokenDataUIntString(
-                            Read<ushort>(),
-                            ReadUTF8String(), token);
-                    }
-                case TokenDataType.UShortStringX3:
-                    {
-                        Align(2);
-                        return new TokenDataUIntStringX3(
-                            Read<ushort>(),
-                            ReadUTF8String(),
-                            ReadUTF8String(),
-                            ReadUTF8String(), token);
-                    }
-                case TokenDataType.UShort:
-                    {
-                        Align(2);
-                        return new TokenDataUInt(Read<ushort>(), token);
-                    }
-                case TokenDataType.Int:
-                    {
-                        Align(4);
-                        return new TokenDataInt(Read<int>(), token);
-                    }
-                case TokenDataType.UInt:
-                    {
-                        Align(4);
-                        return new TokenDataUInt(Read<uint>(), token);
-                    }
-                case TokenDataType.Float:
-                    {
-                        Align(4);
-                        return new TokenDataFloat(Read<float>(), token);
-                    }
-                case TokenDataType.Vector2:
-                    {
-                        Align(4);
-                        return new TokenDataVector2(new Vector2(
-                            Read<float>(),
-                            Read<float>()), token);
-                    }
-                case TokenDataType.Vector3:
-                    {
-                        Align(4);
-                        return new TokenDataVector3(new Vector3(
-                            Read<float>(),
-                            Read<float>(),
-                            Read<float>()), token);
-                    }
-                case TokenDataType.Vector316Bit:
-                    {
-                        Align(2);
-                        return new TokenDataVector3(new Vector3(
-                            Read<short>() * (1 / 32767.0f),
-                            Read<short>() * (1 / 32767.0f),
-                            Read<short>() * (1 / 32767.0f)), token);
-                    }
-                case TokenDataType.Vector4:
-                    {
-                        Align(4);
-                        return new TokenDataVector4(new Vector4(
-                            Read<float>(),
-                            Read<float>(),
-                            Read<float>(),
-                            Read<float>()), token);
-                    }
-                case TokenDataType.Vector48Bit:
-                    {
-                        Align(4);
-                        return new TokenDataVector4(new Vector4(
-                            Read<byte>() * (1 / 255.0f),
-                            Read<byte>() * (1 / 255.0f),
-                            Read<byte>() * (1 / 255.0f),
-                            Read<byte>() * (1 / 255.0f)), token);
-                    }
-                case TokenDataType.BoneWeight:
-                    {
-                        Align(2);
-                        return new TokenDataBoneWeight(
-                            Read<ushort>(),
-                            Read<float>(), token);
-                    }
-                case TokenDataType.Tri:
-                    {
-                        return new TokenDataTri(
-                            Read<byte>(),
-                            Read<byte>(), token);
-                    }
-                case TokenDataType.Tri16:
-                    {
-                        var reserved = Read<ushort>();
-                        if (reserved != 0)
-                            throw new IOException($"Invalid TRI16 reserved value: {reserved}");
-                        return new TokenDataTri(
-                            Read<ushort>(),
-                            Read<ushort>(), token);
-                    }
-                case TokenDataType.UVSet:
-                    {
-                        var result = new TokenDataUVSet(token);
-                        var uvSets = Read<ushort>();
-                        if (uvSets == 0)
-                            uvSets = 1;
-                        for (int i = 0; i < uvSets; i++)
-                            result.UVs.Add(new Vector2(
-                                Read<float>(),
-                                Read<float>()));
-                        return result;
-                    }
-                case TokenDataType.IntString:
-                    {
-                        Align(4);
-                        return new TokenDataUIntString(
-                            Read<uint>(),
-                            ReadUTF8String(), token);
-                    }
-            }
+    private static byte[] ReadAllBytes(Stream stream)
+    {
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
 
-            throw new IOException($"Token Data Type: {token.DataType} for Token: {token.Name} @ {InputPosition}");
-        }
+    private void Align() => _position = (_position + 3) & ~3;
 
-        /// <inheritdoc/>
-        protected override void Dispose(bool disposing) { }
+    private T Read<T>() where T : unmanaged
+    {
+        var value = MemoryMarshal.Read<T>(_buffer.AsSpan(_position));
+        _position += Unsafe.SizeOf<T>();
+        return value;
+    }
 
-        #region Internal
-        /// <summary>
-        /// Gets or Sets the input buffer.
-        /// </summary>
-        internal byte[] InputBuffer { get; set; }
+    private T ReadAligned<T>() where T : unmanaged
+    {
+        Align();
+        return Read<T>();
+    }
 
-        /// <summary>
-        /// Gets or Sets the current position in the input buffer.
-        /// </summary>
-        internal int InputPosition { get; set; }
+    private string ReadString()
+    {
+        Align();
 
-        /// <summary>
-        /// Reads data from the underlying buffer.
-        /// </summary>
-        /// <typeparam name="T">The type to read, this must be a unmanaged type.</typeparam>
-        /// <returns>The resulting data read.</returns>
-        internal T Read<T>() where T : unmanaged
-        {
-            Span<byte> buf = stackalloc byte[Unsafe.SizeOf<T>()];
-            InputBuffer.AsSpan().Slice(InputPosition, buf.Length).CopyTo(buf);
-            InputPosition += buf.Length;
-            return MemoryMarshal.Cast<byte, T>(buf)[0];
-        }
+        var remaining = _buffer.AsSpan(_position);
+        var length = remaining.IndexOf((byte)0);
 
-        /// <summary>
-        /// Reads a null terminated UTF-8 string from the underlying buffer.
-        /// </summary>
-        /// <returns>The resulting string read.</returns>
-        internal string ReadUTF8String()
-        {
-            var output = new StringBuilder(32);
+        if (length < 0)
+            throw new InvalidDataException($"Unterminated string at offset {_position}.");
 
-            while (true)
-            {
-                var c = Read<byte>();
-                if (c == 0)
-                    break;
-                output.Append(Convert.ToChar(c));
-            }
+        _position += length + 1;
+        return Encoding.UTF8.GetString(remaining[..length]);
+    }
 
-            Align(4);
-
-            return output.ToString();
-        }
-
-        /// <summary>
-        /// Decompresses the binary file into a byte array.
-        /// </summary>
-        /// <param name="stream"></param>
-        /// <returns></returns>
-        /// <exception cref="IOException"></exception>
-        internal static byte[] Decompress(Stream stream)
-        {
-            var magicBuf = new byte[5];
-            var sizeBuf = new byte[4];
-
-            if (stream.Read(magicBuf, 0, magicBuf.Length) < magicBuf.Length)
-                throw new IOException("Unexpected end of file while reading XBin Magic");
-            if (stream.Read(sizeBuf, 0, sizeBuf.Length) < sizeBuf.Length)
-                throw new IOException("Unexpected end of file while reading XBin Size");
-
-            var compressedSize = stream.Length - stream.Position;
-            var size = BitConverter.ToInt32(sizeBuf, 0);
-
-            var compressedBuffer = new byte[compressedSize];
-            var decompressedBuffer = new byte[size];
-
-            if (stream.Read(compressedBuffer, 0, compressedBuffer.Length) < compressedBuffer.Length)
-                throw new IOException("Unexpected end of file while reading XBin Data");
-            if (LZ4Codec.Decode(compressedBuffer, decompressedBuffer) != size)
-                throw new IOException("No more kitten, daddy is not ready.");
-
-            return decompressedBuffer;
-        }
-
-        /// <summary>
-        /// Aligns the buffer.
-        /// </summary>
-        /// <param name="alignment">The size to align the reader to.</param>
-        internal void Align(int alignment)
-        {
-            alignment -= 1;
-            InputPosition = ~alignment & InputPosition + alignment;
-        }
-        #endregion
+    private Vector2[] ReadUVs()
+    {
+        var size = Math.Max((int)Read<ushort>(), 1) * Unsafe.SizeOf<Vector2>();
+        var uvs = MemoryMarshal.Cast<byte, Vector2>(_buffer.AsSpan(_position, size)).ToArray();
+        _position += size;
+        return uvs;
     }
 }

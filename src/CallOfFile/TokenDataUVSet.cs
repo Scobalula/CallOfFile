@@ -1,29 +1,20 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
-using System.Collections.Generic;
 using System.Numerics;
 
-namespace CallOfFile
+namespace CallOfFile;
+
+/// <summary>
+/// A token that holds a set of UVs, one per UV layer.
+/// </summary>
+/// <param name="token">The token.</param>
+/// <param name="uvs">The UVs.</param>
+public sealed class TokenDataUVSet(Token token, Vector2[] uvs) : TokenData(token)
 {
     /// <summary>
-    /// A class that holds a token with the provided data types.
+    /// Gets or sets the UVs, one per UV layer.
     /// </summary>
-    public class TokenDataUVSet : TokenData
-    {
-        /// <summary>
-        /// Gets or Sets the UV Layers.
-        /// </summary>
-        public List<Vector2> UVs { get; set; }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TokenDataUVSet"/> class.
-        /// </summary>
-        /// <param name="token">The token.</param>
-        public TokenDataUVSet(Token token) : base(token)
-        {
-            UVs = new List<Vector2>();
-        }
-    }
+    public Vector2[] UVs { get; set; } = uvs;
 }

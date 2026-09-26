@@ -1,28 +1,18 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
+namespace CallOfFile;
 
-namespace CallOfFile
+/// <summary>
+/// A token that holds a comment.
+/// </summary>
+/// <param name="token">The token.</param>
+/// <param name="comment">The comment.</param>
+public sealed class TokenDataComment(Token token, string comment) : TokenData(token)
 {
     /// <summary>
-    /// A class that holds a token with the provided data types.
+    /// Gets or sets the comment.
     /// </summary>
-    public class TokenDataComment : TokenData
-    {
-        /// <summary>
-        /// Gets or Sets the comment value.
-        /// </summary>
-        public string Comment { get; set; }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TokenDataComment"/> class.
-        /// </summary>
-        /// <param name="comment">The comment value.</param>
-        /// <param name="token">The token.</param>
-        public TokenDataComment(string comment, Token token) : base(token)
-        {
-            Comment = comment;
-        }
-    }
+    public string Comment { get; set; } = comment;
 }

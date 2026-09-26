@@ -349,5 +349,9 @@ MigrationBackup/
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
 
-# Ignore Test Files
-[Tt]estfiles
+# Claude
+CLAUDE.md
+PROMPT.md
+
+# Tests
+[Tt]estfiles/

@@ -1,127 +1,66 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
+namespace CallOfFile;
 
-namespace CallOfFile
+/// <summary>
+/// The base class for readers that consume tokens from Call of Duty *_EXPORT and *_BIN files.
+/// </summary>
+public abstract class TokenReader : IDisposable
 {
     /// <summary>
-    /// A class that defines methods to handle consuming tokens from Call of Duty *_EXPORT/*_BIN files.
+    /// Creates a reader for the provided file based on its extension.
     /// </summary>
-    public abstract class TokenReader : IDisposable
+    /// <param name="fileName">The path to the file to read from.</param>
+    /// <returns>A <see cref="BinaryTokenReader"/> for *_BIN files, or an <see cref="ExportTokenReader"/> for *_EXPORT files.</returns>
+    /// <exception cref="NotSupportedException">Thrown if the file extension is not supported.</exception>
+    public static TokenReader Create(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
     {
-        /// <summary>
-        /// Requests the next token from the stream
-        /// </summary>
-        /// <returns></returns>
-        public abstract TokenData RequestNextToken();
+        ".xmodel_bin" or ".xanim_bin" => new BinaryTokenReader(fileName),
+        ".xmodel_export" or ".xanim_export" => new ExportTokenReader(fileName),
+        _ => throw new NotSupportedException($"Unsupported file type: {fileName}"),
+    };
 
-        /// <summary>
-        /// Requests the next token from the stream
-        /// </summary>
-        /// <returns></returns>
-        public T RequestNextTokenOfType<T>(string name) where T : TokenData
+    /// <summary>
+    /// Reads the next token.
+    /// </summary>
+    /// <returns>The next token, or <see langword="null"/> if the end of the file has been reached.</returns>
+    public abstract TokenData? ReadToken();
+
+    /// <summary>
+    /// Reads the next token that is not a comment, ensuring it matches the expected type and one of the expected names.
+    /// </summary>
+    /// <typeparam name="T">The expected token type.</typeparam>
+    /// <param name="names">The expected token names.</param>
+    /// <returns>The next token as <typeparamref name="T"/>.</returns>
+    /// <exception cref="EndOfStreamException">Thrown if the end of the file has been reached.</exception>
+    /// <exception cref="InvalidDataException">Thrown if the token does not match the type or any of the names.</exception>
+    public T ReadToken<T>(params ReadOnlySpan<string> names) where T : TokenData
+    {
+        while (true)
         {
-            while (true)
-            {
-                var nextToken = RequestNextToken();
+            var data = ReadToken() ?? throw new EndOfStreamException($"Expected token {string.Join(" or ", names)} but reached the end of the file.");
 
-                if (nextToken == null)
-                    throw new EndOfStreamException();
-
-                if (nextToken.Token.Name == name && nextToken is T expectedToken)
-                    return expectedToken;
-                if (nextToken.Token.Name == "//")
-                    continue;
-
-                throw new IOException($"Expected token {name} of type: {typeof(T)} but got {nextToken.Token.Name} of type {nextToken.GetType()}");
-            }
+            if (data.Token.DataType != TokenDataType.Comment)
+                return data.Cast<T>(names);
         }
+    }
 
-        /// <summary>
-        /// Requests the next token from the stream
-        /// </summary>
-        /// <returns></returns>
-        public T RequestNextTokenOfType<T>(IEnumerable<string> names) where T : TokenData
-        {
-            while (true)
-            {
-                var nextToken = RequestNextToken() ?? throw new EndOfStreamException();
-                if (nextToken.Token.Name == "//")
-                    continue;
-                if (names.Contains(nextToken.Token.Name) && nextToken is T expectedToken)
-                    return expectedToken;
+    /// <summary>
+    /// Reads all remaining tokens.
+    /// </summary>
+    /// <returns>The remaining tokens.</returns>
+    public IEnumerable<TokenData> ReadTokens()
+    {
+        while (ReadToken() is { } data)
+            yield return data;
+    }
 
-                throw new IOException($"Expected token {string.Join(" or ", names)} of type: {typeof(T)} but got {nextToken?.Token.Name} of type {nextToken?.GetType()}");
-            }
-        }
-
-        /// <summary>
-        /// Requests the next token from the stream
-        /// </summary>
-        /// <returns></returns>
-        public virtual IEnumerable<TokenData> ReadTokens()
-        {
-            TokenData token;
-
-            while((token = RequestNextToken()) != null)
-            {
-                yield return token;
-            }
-        }
-
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-            Dispose(true);
-            GC.SuppressFinalize(this);
-        }
-
-
-        /// <summary>
-        /// Handles disposing of the <see cref="TokenReader"/> and finalizes its reading.
-        /// </summary>
-        /// <param name="disposing">Whether this is called from a Dispose method.</param>
-        protected abstract void Dispose(bool disposing);
-
-        /// <summary>
-        /// Creates a matching <see cref="TokenReader"/> for the provided file.
-        /// </summary>
-        /// <param name="fileName">Name of the file.</param>
-        /// <returns>Resulting token reader, if the provided file isn't supported, null is returned.</returns>
-        public static TokenReader CreateReader(string fileName)
-        {
-            if (string.IsNullOrEmpty(fileName))
-                return null;
-            if (!File.Exists(fileName))
-                return null;
-
-            var ext = Path.GetExtension(fileName);
-
-            if (ext.Equals(".xmodel_bin", StringComparison.CurrentCultureIgnoreCase) ||
-                ext.Equals(".xanim_bin", StringComparison.CurrentCultureIgnoreCase))
-            {
-                return new BinaryTokenReader(fileName);
-            }
-            else if (ext.Equals(".xmodel_export", StringComparison.CurrentCultureIgnoreCase) ||
-                     ext.Equals(".xanim_export", StringComparison.CurrentCultureIgnoreCase))
-            {
-                return new ExportTokenReader(fileName);
-            }
-
-            return null;
-        }
-
-        /// <summary>
-        /// Creates a matching <see cref="TokenReader"/> for the provided file.
-        /// </summary>
-        /// <param name="fileName">Name of the file.</param>
-        /// <param name="reader">Resulting reader.</param>
-        /// <returns>True if a reader was successfully created, otherwise false.</returns>
-        public static bool TryCreateReader(string fileName, out TokenReader reader) => (reader = CreateReader(fileName)) != null;
+    /// <summary>
+    /// Releases the resources used by the reader.
+    /// </summary>
+    public virtual void Dispose()
+    {
     }
 }

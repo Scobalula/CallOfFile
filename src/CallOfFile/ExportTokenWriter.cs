@@ -2,177 +2,158 @@
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
-using System.Collections.Generic;
-using System.IO;
+using System.Globalization;
 using System.Numerics;
 
-namespace CallOfFile
+namespace CallOfFile;
+
+/// <summary>
+/// A writer that produces *_EXPORT files.
+/// </summary>
+/// <param name="writer">The text writer to write to, disposed with this writer.</param>
+public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
 {
     /// <summary>
-    /// A class that provides methods to write tokens to *_EXPORT files.
+    /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
     /// </summary>
-    public class ExportTokenWriter : TokenWriter
+    /// <param name="fileName">The path to the file to write to.</param>
+    public ExportTokenWriter(string fileName) : this(new StreamWriter(fileName))
     {
-        internal StreamWriter _writer;
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
-        /// </summary>
-        /// <param name="fileName">File to write to.</param>
-        public ExportTokenWriter(string fileName)
-        {
-            _writer = new StreamWriter(fileName);
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
-        /// </summary>
-        /// <param name="stream">Stream to write to.</param>
-        public ExportTokenWriter(Stream stream)
-        {
-            _writer = new StreamWriter(stream);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteSection(string name, uint hash)
-        {
-            _writer.WriteLine($"{name}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteComment(string name, uint hash, string value)
-        {
-            _writer.WriteLine($"{name} {value}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteBoneInfo(string name, uint hash, int boneIndex, int parentIndex, string boneName)
-        {
-            _writer.WriteLine($"{name} {boneIndex} {parentIndex} \"{boneName}\"");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteFloat(string name, uint hash, float value)
-        {
-            _writer.WriteLine($"{name} {value}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteInt(string name, uint hash, int value)
-        {
-            _writer.WriteLine($"{name} {value}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUInt(string name, uint hash, uint value)
-        {
-            _writer.WriteLine($"{name} {value}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteShort(string name, uint hash, short value)
-        {
-            _writer.WriteLine($"{name} {value}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUShort(string name, uint hash, ushort value)
-        {
-            _writer.WriteLine($"{name} {value}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteVector2(string name, uint hash, Vector2 value)
-        {
-            _writer.WriteLine($"{name} {value.X} {value.Y}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteVector3(string name, uint hash, Vector3 value)
-        {
-            _writer.WriteLine($"{name} {value.X} {value.Y} {value.Z}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteVector316Bit(string name, uint hash, Vector3 value)
-        {
-            _writer.WriteLine($"{name} {value.X} {value.Y} {value.Z}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteVector4(string name, uint hash, Vector4 value)
-        {
-            _writer.WriteLine($"{name} {value.X} {value.Y} {value.Z} {value.W}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteVector48Bit(string name, uint hash, Vector4 value)
-        {
-            _writer.WriteLine($"{name} {value.X} {value.Y} {value.Z} {value.W}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteBoneWeight(string name, uint hash, int boneIndex, float boneWeight)
-        {
-            _writer.WriteLine($"{name} {boneIndex} {boneWeight}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteTri(string name, uint hash, int objectIndex, int materialIndex)
-        {
-            _writer.WriteLine($"{name} {objectIndex} {materialIndex} 0 0");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteTri16(string name, uint hash, int objectIndex, int materialIndex)
-        {
-            _writer.WriteLine($"{name} {objectIndex} {materialIndex} 0 0");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUVSet(string name, uint hash, Vector2 value)
-        {
-            _writer.WriteLine($"{name} 1 {value.X} {value.Y}");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUVSet(string name, uint hash, int count, IEnumerable<Vector2> values)
-        {
-            _writer.Write($"{name} {count}");
-
-            foreach (var value in values)
-            {
-                _writer.Write($" {value.X} {value.Y}");
-            }
-
-            _writer.WriteLine();
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUShortString(string name, uint hash, ushort intVal, string strVal)
-        {
-            _writer.WriteLine($"{name} {intVal} \"{strVal}\"");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteIntString(string name, uint hash, int intVal, string strVal)
-        {
-            _writer.WriteLine($"{name} {intVal} \"{strVal}\"");
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUShortStringX3(string name, uint hash, ushort intVal, string strVal1, string strVal2, string strVal3)
-        {
-            _writer.WriteLine($"{name} {intVal} \"{strVal1}\" \"{strVal2}\" \"{strVal3}\"");
-        }
-
-        /// <inheritdoc/>
-        protected override void Dispose(bool disposing)
-        {
-            if(disposing)
-            {
-                _writer.Dispose();
-            }
-        }
     }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
+    /// </summary>
+    /// <param name="stream">The stream to write to, disposed with this writer.</param>
+    public ExportTokenWriter(Stream stream) : this(new StreamWriter(stream))
+    {
+    }
+
+    /// <inheritdoc/>
+    public override void WriteSection(string name)
+    {
+        writer.WriteLine(name);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteComment(string name, string value)
+    {
+        writer.WriteLine($"{name} {value}");
+    }
+
+    /// <inheritdoc/>
+    public override void WriteBoneInfo(string name, int boneIndex, int parentIndex, string boneName)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {boneIndex} {parentIndex} \"{boneName}\""));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteFloat(string name, float value)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteInt(string name, int value)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteUInt(string name, uint value)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteShort(string name, short value)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteUShort(string name, ushort value)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector2(string name, Vector2 value)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value.X} {value.Y}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector3(string name, Vector3 value)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value.X} {value.Y} {value.Z}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector316Bit(string name, Vector3 value)
+    {
+        WriteVector3(name, value);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector4(string name, Vector4 value)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value.X} {value.Y} {value.Z} {value.W}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector48Bit(string name, Vector4 value)
+    {
+        WriteVector4(name, value);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteBoneWeight(string name, int boneIndex, float boneWeight)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {boneIndex} {boneWeight}"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteTri(string name, int objectIndex, int materialIndex)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {objectIndex} {materialIndex} 0 0"));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteTri16(string name, int objectIndex, int materialIndex)
+    {
+        WriteTri(name, objectIndex, materialIndex);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteUVSet(string name, ReadOnlySpan<Vector2> values)
+    {
+        writer.Write(string.Create(CultureInfo.InvariantCulture, $"{name} {values.Length}"));
+
+        foreach (var value in values)
+            writer.Write(string.Create(CultureInfo.InvariantCulture, $" {value.X} {value.Y}"));
+
+        writer.WriteLine();
+    }
+
+    /// <inheritdoc/>
+    public override void WriteUShortString(string name, ushort integerValue, string stringValue)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {integerValue} \"{stringValue}\""));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteIntString(string name, uint integerValue, string stringValue)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {integerValue} \"{stringValue}\""));
+    }
+
+    /// <inheritdoc/>
+    public override void WriteUShortStringX3(string name, ushort integerValue, string stringValue1, string stringValue2, string stringValue3)
+    {
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {integerValue} \"{stringValue1}\" \"{stringValue2}\" \"{stringValue3}\""));
+    }
+
+    /// <inheritdoc/>
+    public override void Dispose() => writer.Dispose();
 }

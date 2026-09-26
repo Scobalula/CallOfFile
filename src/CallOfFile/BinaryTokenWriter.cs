@@ -2,309 +2,251 @@
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
-using System;
-using System.Collections.Generic;
-using System.IO;
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using K4os.Compression.LZ4;
 
-namespace CallOfFile
+namespace CallOfFile;
+
+/// <summary>
+/// A writer that produces *_BIN files. Tokens are buffered in memory and compressed to the output when the writer is disposed.
+/// </summary>
+/// <param name="output">The stream to write to, disposed with this writer.</param>
+public sealed class BinaryTokenWriter(Stream output) : TokenWriter
 {
+    private byte[] _buffer = new byte[65536];
+
+    private int _position;
+
     /// <summary>
-    /// A class that provides methods to write tokens to *_BIN files.
+    /// Initializes a new instance of the <see cref="BinaryTokenWriter"/> class.
     /// </summary>
-    public sealed class BinaryTokenWriter : TokenWriter
+    /// <param name="fileName">The path to the file to write to.</param>
+    public BinaryTokenWriter(string fileName) : this(File.Create(fileName))
     {
-        internal static readonly byte[] _lz4Magic = { 0x2A, 0x4C, 0x5A, 0x34, 0x2A };
-        internal byte[] _outputBuffer;
-        internal int _position;
-        internal Stream _output;
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="BinaryTokenWriter"/> class.
-        /// </summary>
-        /// <param name="fileName">File to write to.</param>
-        public BinaryTokenWriter(string fileName)
-        {
-            _outputBuffer = new byte[65535];
-            _output = File.Create(fileName);
-        }
+    /// <inheritdoc/>
+    public override void WriteSection(string name)
+    {
+        WriteHash(name, TokenDataType.Section);
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="BinaryTokenWriter"/> class.
-        /// </summary>
-        /// <param name="stream">Stream to write to.</param>
-        public BinaryTokenWriter(Stream stream)
-        {
-            _outputBuffer = new byte[65535];
-            _output = stream;
-        }
+    /// <inheritdoc/>
+    public override void WriteComment(string name, string value)
+    {
+        WriteHash(name, TokenDataType.Comment);
+        WriteString(value);
+    }
 
-        /// <inheritdoc/>
-        public override void WriteSection(string name, uint hash)
-        {
-            WriteHash((ushort)hash);
-        }
+    /// <inheritdoc/>
+    public override void WriteBoneInfo(string name, int boneIndex, int parentIndex, string boneName)
+    {
+        WriteHash(name, TokenDataType.BoneInfo);
+        Align();
+        Write(boneIndex);
+        Write(parentIndex);
+        WriteString(boneName);
+    }
 
-        /// <inheritdoc/>
-        public override void WriteComment(string name, uint hash, string value)
-        {
-            WriteHash((ushort)hash);
-            WriteString(value);
-        }
+    /// <inheritdoc/>
+    public override void WriteFloat(string name, float value)
+    {
+        WriteHash(name, TokenDataType.Float);
+        Align();
+        Write(value);
+    }
 
-        /// <inheritdoc/>
-        public override void WriteBoneInfo(string name, uint hash, int boneIndex, int parentIndex, string boneName)
-        {
-            WriteHash((ushort)hash);
-            Align(4);
-            Write(boneIndex);
-            Write(parentIndex);
-            WriteString(boneName);
-        }
+    /// <inheritdoc/>
+    public override void WriteInt(string name, int value)
+    {
+        WriteHash(name, TokenDataType.Int);
+        Align();
+        Write(value);
+    }
 
-        /// <inheritdoc/>
-        public override void WriteFloat(string name, uint hash, float value)
-        {
-            WriteHash((ushort)hash);
-            Align(4);
+    /// <inheritdoc/>
+    public override void WriteUInt(string name, uint value)
+    {
+        WriteHash(name, TokenDataType.UInt);
+        Align();
+        Write(value);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteShort(string name, short value)
+    {
+        WriteHash(name, TokenDataType.Short);
+        Write(value);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteUShort(string name, ushort value)
+    {
+        WriteHash(name, TokenDataType.UShort);
+        Write(value);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector2(string name, Vector2 value)
+    {
+        WriteHash(name, TokenDataType.Vector2);
+        Align();
+        Write(value);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector3(string name, Vector3 value)
+    {
+        WriteHash(name, TokenDataType.Vector3);
+        Align();
+        Write(value);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector316Bit(string name, Vector3 value)
+    {
+        var scaled = Vector3.Round(value * short.MaxValue);
+
+        WriteHash(name, TokenDataType.Vector316Bit);
+        Write((short)scaled.X);
+        Write((short)scaled.Y);
+        Write((short)scaled.Z);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector4(string name, Vector4 value)
+    {
+        WriteHash(name, TokenDataType.Vector4);
+        Align();
+        Write(value);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteVector48Bit(string name, Vector4 value)
+    {
+        var scaled = Vector4.Round(value * byte.MaxValue);
+
+        WriteHash(name, TokenDataType.Vector48Bit);
+        Align();
+        Write((byte)scaled.X);
+        Write((byte)scaled.Y);
+        Write((byte)scaled.Z);
+        Write((byte)scaled.W);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteBoneWeight(string name, int boneIndex, float boneWeight)
+    {
+        WriteHash(name, TokenDataType.BoneWeight);
+        Write((ushort)boneIndex);
+        Write(boneWeight);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteTri(string name, int objectIndex, int materialIndex)
+    {
+        WriteHash(name, TokenDataType.Tri);
+        Write((byte)objectIndex);
+        Write((byte)materialIndex);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteTri16(string name, int objectIndex, int materialIndex)
+    {
+        WriteHash(name, TokenDataType.Tri16);
+        Write((ushort)objectIndex);
+        Write((ushort)materialIndex);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteUVSet(string name, ReadOnlySpan<Vector2> values)
+    {
+        WriteHash(name, TokenDataType.UVSet);
+        Write((ushort)values.Length);
+
+        foreach (var value in values)
             Write(value);
-        }
+    }
 
-        /// <inheritdoc/>
-        public override void WriteInt(string name, uint hash, int value)
+    /// <inheritdoc/>
+    public override void WriteUShortString(string name, ushort integerValue, string stringValue)
+    {
+        WriteHash(name, TokenDataType.UShortString);
+        Write(integerValue);
+        WriteString(stringValue);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteIntString(string name, uint integerValue, string stringValue)
+    {
+        WriteHash(name, TokenDataType.IntString);
+        Align();
+        Write(integerValue);
+        WriteString(stringValue);
+    }
+
+    /// <inheritdoc/>
+    public override void WriteUShortStringX3(string name, ushort integerValue, string stringValue1, string stringValue2, string stringValue3)
+    {
+        WriteHash(name, TokenDataType.UShortStringX3);
+        Write(integerValue);
+        WriteString(stringValue1);
+        WriteString(stringValue2);
+        WriteString(stringValue3);
+    }
+
+    /// <summary>
+    /// Compresses the buffered tokens to the output and disposes it.
+    /// </summary>
+    public override void Dispose()
+    {
+        using (output)
         {
-            WriteHash((ushort)hash);
-            Align(4);
-            Write(value);
+            Align();
+            EnsureCapacity(0);
+
+            var compressed = GC.AllocateUninitializedArray<byte>(LZ4Codec.MaximumOutputSize(_position));
+            var compressedLength = LZ4Codec.Encode(_buffer.AsSpan(0, _position), compressed);
+
+            Span<byte> header = stackalloc byte[9];
+            "*LZ4*"u8.CopyTo(header);
+            BinaryPrimitives.WriteInt32LittleEndian(header[5..], _position);
+
+            output.Write(header);
+            output.Write(compressed, 0, compressedLength);
         }
+    }
 
-        /// <inheritdoc/>
-        public override void WriteUInt(string name, uint hash, uint value)
-        {
-            WriteHash((ushort)hash);
-            Align(4);
-            Write(value);
-        }
+    private void Align() => _position = (_position + 3) & ~3;
 
-        /// <inheritdoc/>
-        public override void WriteShort(string name, uint hash, short value)
-        {
-            WriteHash((ushort)hash);
-            Align(2);
-            Write(value);
-        }
+    private void EnsureCapacity(int size)
+    {
+        if (_position + size > _buffer.Length)
+            Array.Resize(ref _buffer, Math.Max(_buffer.Length * 2, _position + size));
+    }
 
-        /// <inheritdoc/>
-        public override void WriteUShort(string name, uint hash, ushort value)
-        {
-            WriteHash((ushort)hash);
-            Align(2);
-            Write(value);
-        }
+    private void Write<T>(T value) where T : unmanaged
+    {
+        EnsureCapacity(Unsafe.SizeOf<T>());
+        MemoryMarshal.Write(_buffer.AsSpan(_position), in value);
+        _position += Unsafe.SizeOf<T>();
+    }
 
-        /// <inheritdoc/>
-        public override void WriteVector2(string name, uint hash, Vector2 value)
-        {
-            WriteHash((ushort)hash);
-            Align(4);
-            Write(value.X);
-            Write(value.Y);
-        }
+    private void WriteHash(string name, TokenDataType dataType)
+    {
+        Align();
+        Write(Token.CalculateHash(name, dataType));
+    }
 
-        /// <inheritdoc/>
-        public override void WriteVector3(string name, uint hash, Vector3 value)
-        {
-            WriteHash((ushort)hash);
-            Align(4);
-            Write(value.X);
-            Write(value.Y);
-            Write(value.Z);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteVector316Bit(string name, uint hash, Vector3 value)
-        {
-            WriteHash((ushort)hash);
-            Align(2);
-            Write((ushort)(value.X * 32767.0f));
-            Write((ushort)(value.Y * 32767.0f));
-            Write((ushort)(value.Z * 32767.0f));
-        }
-
-        /// <inheritdoc/>
-        public override void WriteVector4(string name, uint hash, Vector4 value)
-        {
-            WriteHash((ushort)hash);
-            Align(4);
-            Write(value.X);
-            Write(value.Y);
-            Write(value.Z);
-            Write(value.W);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteVector48Bit(string name, uint hash, Vector4 value)
-        {
-            WriteHash((ushort)hash);
-            Align(4);
-            Write((byte)(value.X * 255.0f));
-            Write((byte)(value.Y * 255.0f));
-            Write((byte)(value.Z * 255.0f));
-            Write((byte)(value.W * 255.0f));
-        }
-
-        /// <inheritdoc/>
-        public override void WriteBoneWeight(string name, uint hash, int boneIndex, float boneWeight)
-        {
-            WriteHash((ushort)hash);
-            Write((ushort)boneIndex);
-            Write(boneWeight);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteTri(string name, uint hash, int objectIndex, int materialIndex)
-        {
-            WriteHash((ushort)hash);
-            Write((byte)objectIndex);
-            Write((byte)materialIndex);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteTri16(string name, uint hash, int objectIndex, int materialIndex)
-        {
-            WriteHash((ushort)hash);
-            Write((ushort)0);
-            Write((ushort)objectIndex);
-            Write((ushort)materialIndex);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUVSet(string name, uint hash, Vector2 value)
-        {
-            WriteHash((ushort)hash);
-            Write((ushort)1);
-            Write(value.X);
-            Write(value.Y);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUVSet(string name, uint hash, int count, IEnumerable<Vector2> values)
-        {
-            WriteHash((ushort)hash);
-            Write((ushort)count);
-
-
-            foreach (var value in values)
-            {
-                Write(value.X);
-                Write(value.Y);
-            }
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUShortString(string name, uint hash, ushort intVal, string strVal)
-        {
-            WriteHash((ushort)hash);
-            Write(intVal);
-            WriteString(strVal);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteIntString(string name, uint hash, int intVal, string strVal)
-        {
-            WriteHash((ushort)hash);
-            Align(4);
-            Write(intVal);
-            WriteString(strVal);
-        }
-
-        /// <inheritdoc/>
-        public override void WriteUShortStringX3(string name, uint hash, ushort intVal, string strVal1, string strVal2, string strVal3)
-        {
-            WriteHash((ushort)hash);
-            Write(intVal);
-            WriteString(strVal1);
-            WriteString(strVal2);
-            WriteString(strVal3);
-        }
-
-        /// <inheritdoc/>
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                try
-                {
-                    // Dump our final buffer.
-                    var result = new byte[LZ4Codec.MaximumOutputSize(_position)];
-                    var resultSize = LZ4Codec.Encode(_outputBuffer, 0, _position, result, 0, result.Length);
-                    _output.Write(_lz4Magic, 0, _lz4Magic.Length);
-                    _output.Write(BitConverter.GetBytes(_position), 0, 4);
-                    _output.Write(result, 0, resultSize);
-                }
-                finally
-                {
-                    _output.Dispose();
-                }
-            }
-        }
-
-        internal void Align(int alignment)
-        {
-            alignment -= 1;
-            _position = ~alignment & _position + alignment;
-        }
-
-        internal void WriteHash(ushort hash)
-        {
-            Align(4);
-            Write(hash);
-        }
-
-        internal void WriteString(string value)
-        {
-            Align(4);
-            foreach (byte valueByte in Encoding.UTF8.GetBytes(value))
-                Write(valueByte);
-            Write((byte)0);
-        }
-
-        internal void Write<T>(T val) where T : unmanaged
-        {
-            Span<T> buf = stackalloc T[1]
-            {
-                val
-            };
-            var asBytes = MemoryMarshal.Cast<T, byte>(buf);
-            var byteCount = asBytes.Length;
-            Resize(byteCount);
-
-            if(byteCount < 8)
-            {
-                for (int i = 0; i < byteCount; i++)
-                {
-                    _outputBuffer[_position++] = asBytes[i];
-                }
-            }
-            else
-            {
-                var dst = _outputBuffer.AsSpan().Slice(_position, byteCount);
-                asBytes.CopyTo(dst);
-                _position += byteCount;
-            }
-        }
-
-        internal void Resize(int sizeOf)
-        {
-            if (_position + sizeOf < _outputBuffer.Length)
-                return;
-            var newSize = _outputBuffer.Length * 2;
-            var newArray = new byte[newSize];
-            Buffer.BlockCopy(_outputBuffer, 0, newArray, 0, _outputBuffer.Length);
-            _outputBuffer = newArray;
-        }
+    private void WriteString(string value)
+    {
+        Align();
+        EnsureCapacity(Encoding.UTF8.GetMaxByteCount(value.Length) + 1);
+        _position += Encoding.UTF8.GetBytes(value, _buffer.AsSpan(_position));
+        _buffer[_position++] = 0;
     }
 }
