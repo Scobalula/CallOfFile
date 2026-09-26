@@ -12,12 +12,14 @@ namespace CallOfFile;
 /// <summary>
 /// A reader that consumes tokens from *_EXPORT files.
 /// </summary>
-/// <param name="reader">The text reader to read from, disposed with this reader.</param>
+/// <param name="reader">The text reader to read from, left open when the reader is disposed.</param>
 public sealed class ExportTokenReader(TextReader reader) : TokenReader
 {
     private static readonly SearchValues<char> Separators = SearchValues.Create(" \t,");
 
     private readonly List<Range> _arguments = new(16);
+
+    private readonly bool _ownsReader;
 
     private string _line = string.Empty;
 
@@ -29,14 +31,16 @@ public sealed class ExportTokenReader(TextReader reader) : TokenReader
     /// <param name="fileName">The path to the file to read from.</param>
     public ExportTokenReader(string fileName) : this(new StreamReader(fileName))
     {
+        _ownsReader = true;
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ExportTokenReader"/> class.
+    /// Initializes a new instance of the <see cref="ExportTokenReader"/> class. The stream is left open.
     /// </summary>
-    /// <param name="stream">The stream to read from, disposed with this reader.</param>
-    public ExportTokenReader(Stream stream) : this(new StreamReader(stream))
+    /// <param name="stream">The stream to read from.</param>
+    public ExportTokenReader(Stream stream) : this(new StreamReader(stream, leaveOpen: true))
     {
+        _ownsReader = true;
     }
 
     /// <inheritdoc/>
@@ -74,7 +78,11 @@ public sealed class ExportTokenReader(TextReader reader) : TokenReader
     }
 
     /// <inheritdoc/>
-    public override void Dispose() => reader.Dispose();
+    public override void Dispose()
+    {
+        if (_ownsReader)
+            reader.Dispose();
+    }
 
     private void Tokenize()
     {
