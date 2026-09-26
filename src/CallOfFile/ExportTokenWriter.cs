@@ -10,7 +10,7 @@ namespace CallOfFile;
 /// <summary>
 /// A writer that produces *_EXPORT files.
 /// </summary>
-/// <param name="writer">The text writer to write to, flushed and left open when the writer is disposed.</param>
+/// <param name="writer">The text writer to write to.</param>
 public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
 {
     private readonly bool _ownsWriter;
@@ -25,7 +25,7 @@ public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class. The stream is flushed and left open when the writer is disposed.
+    /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
     /// </summary>
     /// <param name="stream">The stream to write to.</param>
     public ExportTokenWriter(Stream stream) : this(new StreamWriter(stream, leaveOpen: true))

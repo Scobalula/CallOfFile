@@ -12,9 +12,9 @@ using K4os.Compression.LZ4;
 namespace CallOfFile;
 
 /// <summary>
-/// A writer that produces *_BIN files. Tokens are buffered in memory and compressed to the output when the writer is disposed.
+/// A writer that produces *_BIN files.
 /// </summary>
-/// <param name="output">The stream to write to, flushed and left open when the writer is disposed.</param>
+/// <param name="output">The stream to write to.</param>
 public sealed class BinaryTokenWriter(Stream output) : TokenWriter
 {
     private readonly bool _ownsOutput;
@@ -203,7 +203,7 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
     }
 
     /// <summary>
-    /// Compresses the buffered tokens to the output and flushes it, closing it only if the writer opened it.
+    /// Compresses the buffered tokens and writes them to the output.
     /// </summary>
     public override void Dispose()
     {

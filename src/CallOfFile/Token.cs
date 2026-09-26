@@ -94,7 +94,7 @@ public sealed class Token(string name, TokenDataType dataType)
     public TokenDataType DataType { get; } = dataType;
 
     /// <summary>
-    /// Gets the binary hash of the token, a CRC-16 of the name seeded with the data type.
+    /// Gets the binary hash of the token.
     /// </summary>
     public ushort Hash { get; } = CalculateHash(name, dataType);
 
@@ -106,7 +106,7 @@ public sealed class Token(string name, TokenDataType dataType)
     /// </summary>
     /// <param name="name">The name of the token.</param>
     /// <param name="dataType">The data type of the token.</param>
-    /// <returns>The CRC-16 of the name seeded with the data type.</returns>
+    /// <returns>The binary hash of the token.</returns>
     internal static ushort CalculateHash(string name, TokenDataType dataType)
     {
         var hash = (ushort)dataType;
@@ -125,7 +125,7 @@ public sealed class Token(string name, TokenDataType dataType)
     internal static Token? Find(ushort hash) => TokensByHash.GetValueOrDefault(hash);
 
     /// <summary>
-    /// Finds a known token by name, using the argument count to pick between tokens that share a name.
+    /// Finds a known token by name and argument count.
     /// </summary>
     /// <param name="name">The name of the token.</param>
     /// <param name="argumentCount">The number of arguments that follow the name.</param>

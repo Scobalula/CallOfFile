@@ -7,7 +7,7 @@ using System.Numerics;
 namespace CallOfFile;
 
 /// <summary>
-/// The base class for writers that produce Call of Duty *_EXPORT and *_BIN files. The method used to write a token determines its data type, so it must match the token's known data type.
+/// The base class for writers that produce Call of Duty *_EXPORT and *_BIN files.
 /// </summary>
 public abstract class TokenWriter : IDisposable
 {
@@ -174,7 +174,7 @@ public abstract class TokenWriter : IDisposable
     public abstract void WriteUShortStringX3(string name, ushort integerValue, string stringValue1, string stringValue2, string stringValue3);
 
     /// <summary>
-    /// Writes a token using the method that matches its data type.
+    /// Writes a token.
     /// </summary>
     /// <param name="data">The token to write.</param>
     /// <exception cref="InvalidDataException">Thrown if the token type does not match its data type.</exception>

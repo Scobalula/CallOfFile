@@ -29,7 +29,7 @@ public abstract class TokenReader : IDisposable
     public abstract TokenData? ReadToken();
 
     /// <summary>
-    /// Reads the next token that is not a comment, ensuring it matches the expected type and one of the expected names.
+    /// Reads the next non-comment token of the expected type and name.
     /// </summary>
     /// <typeparam name="T">The expected token type.</typeparam>
     /// <param name="names">The expected token names.</param>

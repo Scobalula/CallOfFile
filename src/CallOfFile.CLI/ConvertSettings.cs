@@ -13,16 +13,16 @@ namespace CallOfFile.CLI;
 public sealed class ConvertSettings : CommandSettings
 {
     /// <summary>
-    /// Gets the files and folders to convert. Folders are searched recursively.
+    /// Gets the files and folders to convert.
     /// </summary>
     [CommandArgument(0, "<paths>")]
-    [Description("Files or folders to convert. Folders are searched recursively.")]
+    [Description("Files or folders to convert.")]
     public string[] Paths { get; init; } = [];
 
     /// <summary>
-    /// Gets the format to convert to, or <see langword="null"/> to convert every file to its counterpart.
+    /// Gets the format to convert to.
     /// </summary>
     [CommandOption("-t|--to <FORMAT>")]
-    [Description("Only convert to this format: bin or export.")]
+    [Description("Format to convert to: bin or export.")]
     public TargetFormat? To { get; init; }
 }
