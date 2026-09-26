@@ -10,23 +10,27 @@ namespace CallOfFile;
 /// <summary>
 /// A writer that produces *_EXPORT files.
 /// </summary>
-/// <param name="writer">The text writer to write to, disposed with this writer.</param>
+/// <param name="writer">The text writer to write to, flushed and left open when the writer is disposed.</param>
 public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
 {
+    private readonly bool _ownsWriter;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
     /// </summary>
     /// <param name="fileName">The path to the file to write to.</param>
     public ExportTokenWriter(string fileName) : this(new StreamWriter(fileName))
     {
+        _ownsWriter = true;
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
+    /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class. The stream is flushed and left open when the writer is disposed.
     /// </summary>
-    /// <param name="stream">The stream to write to, disposed with this writer.</param>
-    public ExportTokenWriter(Stream stream) : this(new StreamWriter(stream))
+    /// <param name="stream">The stream to write to.</param>
+    public ExportTokenWriter(Stream stream) : this(new StreamWriter(stream, leaveOpen: true))
     {
+        _ownsWriter = true;
     }
 
     /// <inheritdoc/>
@@ -155,5 +159,11 @@ public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
     }
 
     /// <inheritdoc/>
-    public override void Dispose() => writer.Dispose();
+    public override void Dispose()
+    {
+        if (_ownsWriter)
+            writer.Dispose();
+        else
+            writer.Flush();
+    }
 }

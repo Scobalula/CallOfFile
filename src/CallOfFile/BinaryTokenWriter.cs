@@ -14,9 +14,11 @@ namespace CallOfFile;
 /// <summary>
 /// A writer that produces *_BIN files. Tokens are buffered in memory and compressed to the output when the writer is disposed.
 /// </summary>
-/// <param name="output">The stream to write to, disposed with this writer.</param>
+/// <param name="output">The stream to write to, flushed and left open when the writer is disposed.</param>
 public sealed class BinaryTokenWriter(Stream output) : TokenWriter
 {
+    private readonly bool _ownsOutput;
+
     private byte[] _buffer = new byte[65536];
 
     private int _position;
@@ -27,6 +29,7 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
     /// <param name="fileName">The path to the file to write to.</param>
     public BinaryTokenWriter(string fileName) : this(File.Create(fileName))
     {
+        _ownsOutput = true;
     }
 
     /// <inheritdoc/>
@@ -200,11 +203,11 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
     }
 
     /// <summary>
-    /// Compresses the buffered tokens to the output and disposes it.
+    /// Compresses the buffered tokens to the output and flushes it, closing it only if the writer opened it.
     /// </summary>
     public override void Dispose()
     {
-        using (output)
+        try
         {
             Align();
             EnsureCapacity(0);
@@ -218,6 +221,12 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
 
             output.Write(header);
             output.Write(compressed, 0, compressedLength);
+            output.Flush();
+        }
+        finally
+        {
+            if (_ownsOutput)
+                output.Dispose();
         }
     }
 
