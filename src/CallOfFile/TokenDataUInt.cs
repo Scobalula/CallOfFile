@@ -1,27 +1,18 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Philip Maher
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
-namespace CallOfFile
+namespace CallOfFile;
+
+/// <summary>
+/// A token that holds an unsigned integer.
+/// </summary>
+/// <param name="token">The token.</param>
+/// <param name="value">The value.</param>
+public sealed class TokenDataUInt(Token token, uint value) : TokenData(token)
 {
     /// <summary>
-    /// A class that holds a token with the provided data types.
+    /// Gets or sets the value.
     /// </summary>
-    public class TokenDataUInt : TokenData
-    {
-        /// <summary>
-        /// Gets or Sets the value.
-        /// </summary>
-        public uint Value { get; set; }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TokenDataUInt"/> class
-        /// </summary>
-        /// <param name="value">The value stored.</param>
-        /// <param name="token">The token.</param>
-        public TokenDataUInt(uint value, Token token) : base(token)
-        {
-            Value = value;
-        }
-    }
+    public uint Value { get; set; } = value;
 }

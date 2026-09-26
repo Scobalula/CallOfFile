@@ -1,34 +1,24 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Philip Maher
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
+namespace CallOfFile;
 
-namespace CallOfFile
+/// <summary>
+/// A token that holds the object and material indices of a triangle.
+/// </summary>
+/// <param name="token">The token.</param>
+/// <param name="objectIndex">The index of the object the triangle belongs to.</param>
+/// <param name="materialIndex">The index of the material assigned to the triangle.</param>
+public sealed class TokenDataTri(Token token, int objectIndex, int materialIndex) : TokenData(token)
 {
     /// <summary>
-    /// A class that holds a token with the provided data types.
+    /// Gets or sets the index of the object the triangle belongs to.
     /// </summary>
-    public class TokenDataTri : TokenData
-    {
-        /// <summary>
-        /// Gets or Sets the the index of the object this tri belongs to.
-        /// </summary>
-        public int ObjectIndex { get; set; }
+    public int ObjectIndex { get; set; } = objectIndex;
 
-        /// <summary>
-        /// Gets or Sets the index of the material assigned to this tri.
-        /// </summary>
-        public int MaterialIndex { get; set; }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TokenDataTri"/> class
-        /// </summary>
-        /// <param name="objIndex">The index of the object this tri belongs to.</param>
-        /// <param name="matIndex">The index of the material assigned to this tri.</param>
-        public TokenDataTri(int objIndex, int matIndex, Token token) : base(token)
-        {
-            ObjectIndex = objIndex;
-            MaterialIndex = matIndex;
-        }
-    }
+    /// <summary>
+    /// Gets or sets the index of the material assigned to the triangle.
+    /// </summary>
+    public int MaterialIndex { get; set; } = materialIndex;
 }

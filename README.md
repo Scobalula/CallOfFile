@@ -6,15 +6,45 @@ Call of File currently is only tested on files from Call of Duty 4 and higher.
 
 # Using Call of Duty
 
-Using Call of File is very simple for .NET developers, simply pull the repo:
+Install the package from NuGet:
 
-`git clone --recursive https://github.com/Scobalula/CallOfFile`
+`dotnet add package CallOfFile`
 
-Run a restore in NUGET to grab the latest version of K4os.Compression.LZ4 and include in your pojects and you should be good to go.
+Releases are versioned by date and build number (`yyyy.M.d.build`).
 
-# Documentation
+# Usage
 
-Documentation is currently in progress, but for now I have included the WIP Unit Test project and an example CLI app that converts files to and from binary and ascii counterparts.
+Call of File targets .NET 10.
+
+```csharp
+using var reader = TokenReader.Create("model.xmodel_bin");
+using var writer = TokenWriter.Create("model.xmodel_export");
+
+writer.WriteTokens(reader.ReadTokens());
+```
+
+Tokens can also be read strictly in order, skipping comments:
+
+```csharp
+reader.ReadToken<TokenData>("MODEL");
+var version = reader.ReadToken<TokenDataUInt>("VERSION").Value;
+```
+
+Or written directly, where the method determines the token's data type:
+
+```csharp
+writer.WriteSection("MODEL");
+writer.WriteUShort("VERSION", 7);
+writer.WriteVector3("OFFSET", Vector3.Zero);
+```
+
+# CLI
+
+The `callfile` CLI converts files and folders to their binary or text counterparts:
+
+```
+callfile <paths> [--to bin|export]
+```
 
 # Bug Reporting
 

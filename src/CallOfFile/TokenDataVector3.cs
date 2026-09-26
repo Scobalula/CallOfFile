@@ -1,29 +1,20 @@
-﻿// -----------------------------------------------
+// -----------------------------------------------
 // Call of File - By Philip Maher
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
 using System.Numerics;
 
-namespace CallOfFile
+namespace CallOfFile;
+
+/// <summary>
+/// A token that holds a <see cref="Vector3"/>.
+/// </summary>
+/// <param name="token">The token.</param>
+/// <param name="value">The value.</param>
+public sealed class TokenDataVector3(Token token, Vector3 value) : TokenData(token)
 {
     /// <summary>
-    /// A class that holds a token with the provided data types.
+    /// Gets or sets the value.
     /// </summary>
-    public class TokenDataVector3 : TokenData
-    {
-        /// <summary>
-        /// Gets or Sets the value.
-        /// </summary>
-        public Vector3 Value { get; set; }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TokenDataVector3"/> class.
-        /// </summary>
-        /// <param name="value">The value stored.</param>
-        /// <param name="token">The token.</param>
-        public TokenDataVector3(Vector3 value, Token token) : base(token)
-        {
-            Value = value;
-        }
-    }
+    public Vector3 Value { get; set; } = value;
 }
