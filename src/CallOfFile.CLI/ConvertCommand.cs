@@ -10,7 +10,7 @@ using Spectre.Console.Cli;
 namespace CallOfFile.CLI;
 
 /// <summary>
-/// Converts *_EXPORT files to *_BIN files and vice versa, writing each output next to its input.
+/// Converts between *_EXPORT and *_BIN files.
 /// </summary>
 public sealed class ConvertCommand : Command<ConvertSettings>
 {

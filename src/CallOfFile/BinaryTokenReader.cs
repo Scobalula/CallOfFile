@@ -32,7 +32,7 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="BinaryTokenReader"/> class. The stream is read to its end and is not disposed.
+    /// Initializes a new instance of the <see cref="BinaryTokenReader"/> class.
     /// </summary>
     /// <param name="stream">The stream to read from.</param>
     public BinaryTokenReader(Stream stream) : this(ReadAllBytes(stream))

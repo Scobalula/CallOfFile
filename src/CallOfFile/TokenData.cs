@@ -5,7 +5,7 @@
 namespace CallOfFile;
 
 /// <summary>
-/// A token without a value, and the base class for all tokens with values.
+/// The base class for token data.
 /// </summary>
 /// <param name="token">The token.</param>
 public class TokenData(Token token)
@@ -16,7 +16,7 @@ public class TokenData(Token token)
     public Token Token { get; } = token;
 
     /// <summary>
-    /// Casts this token to the provided type, ensuring its name is one of the expected names.
+    /// Casts this token to the provided type and validates its name.
     /// </summary>
     /// <typeparam name="T">The type to cast to.</typeparam>
     /// <param name="names">The expected token names.</param>

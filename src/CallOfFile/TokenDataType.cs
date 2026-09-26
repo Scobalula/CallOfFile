@@ -5,7 +5,7 @@
 namespace CallOfFile;
 
 /// <summary>
-/// Defines the supported token data types. The numeric value seeds the binary token hash, so it must not change.
+/// Defines the supported token data types.
 /// </summary>
 public enum TokenDataType
 {

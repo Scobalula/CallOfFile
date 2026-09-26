@@ -23,14 +23,14 @@ using var writer = TokenWriter.Create("model.xmodel_export");
 writer.WriteTokens(reader.ReadTokens());
 ```
 
-Tokens can also be read strictly in order, skipping comments:
+Tokens can also be read in order:
 
 ```csharp
 reader.ReadToken<TokenData>("MODEL");
 var version = reader.ReadToken<TokenDataUInt>("VERSION").Value;
 ```
 
-Or written directly, where the method determines the token's data type:
+Or written directly:
 
 ```csharp
 writer.WriteSection("MODEL");
@@ -40,7 +40,7 @@ writer.WriteVector3("OFFSET", Vector3.Zero);
 
 # CLI
 
-The `callfile` CLI converts files and folders to their binary or text counterparts:
+The `callfile` CLI converts between *_EXPORT and *_BIN files:
 
 ```
 callfile <paths> [--to bin|export]

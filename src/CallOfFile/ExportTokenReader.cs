@@ -12,7 +12,7 @@ namespace CallOfFile;
 /// <summary>
 /// A reader that consumes tokens from *_EXPORT files.
 /// </summary>
-/// <param name="reader">The text reader to read from, left open when the reader is disposed.</param>
+/// <param name="reader">The text reader to read from.</param>
 public sealed class ExportTokenReader(TextReader reader) : TokenReader
 {
     private static readonly SearchValues<char> Separators = SearchValues.Create(" \t,");
@@ -35,7 +35,7 @@ public sealed class ExportTokenReader(TextReader reader) : TokenReader
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ExportTokenReader"/> class. The stream is left open.
+    /// Initializes a new instance of the <see cref="ExportTokenReader"/> class.
     /// </summary>
     /// <param name="stream">The stream to read from.</param>
     public ExportTokenReader(Stream stream) : this(new StreamReader(stream, leaveOpen: true))
