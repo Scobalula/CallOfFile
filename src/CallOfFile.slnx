@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="CallOfFile/CallOfFile.csproj" />
+  <Project Path="CallOfFile.CLI/CallOfFile.CLI.csproj" />
+  <Project Path="CallOfFile.UnitTests/CallOfFile.UnitTests.csproj" />
+</Solution>
