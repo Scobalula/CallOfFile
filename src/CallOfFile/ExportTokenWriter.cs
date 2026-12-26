@@ -149,7 +149,8 @@ public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
     /// <inheritdoc/>
     public override void WriteIntString(string name, uint integerValue, string stringValue)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {integerValue} \"{stringValue}\""));
+        int signedValue = unchecked((int)integerValue);
+        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {signedValue} \"{stringValue}\""));
     }
 
     /// <inheritdoc/>

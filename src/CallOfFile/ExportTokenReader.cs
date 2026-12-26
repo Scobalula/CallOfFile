@@ -167,12 +167,21 @@ public sealed class ExportTokenReader(TextReader reader) : TokenReader
         TokenDataType.UVSet => new TokenDataUVSet(token, ParseUVs()),
         TokenDataType.UShortString => new TokenDataUIntString(token, Parse<ushort>(1), Parse<string>(2)),
         TokenDataType.UShortStringX3 => new TokenDataUIntStringX3(token, Parse<ushort>(1), Parse<string>(2), Parse<string>(3), Parse<string>(4)),
-        TokenDataType.IntString => new TokenDataUIntString(token, Parse<uint>(1), Parse<string>(2)),
+        TokenDataType.IntString => new TokenDataUIntString(token, ParseIntStringValue(), Parse<string>(2)),
         TokenDataType.Tri or TokenDataType.Tri16 => new TokenDataTri(token, Parse<int>(1), Parse<int>(2)),
         _ => throw new UnreachableException(),
     };
 
     private T Parse<T>(int index) where T : ISpanParsable<T> => T.Parse(_line.AsSpan(_arguments[_tokenStart + index]), CultureInfo.InvariantCulture);
+
+    private uint ParseIntStringValue()
+    {
+        var value = _line.AsSpan(_arguments[_tokenStart + 1]);
+        if (uint.TryParse(value, CultureInfo.InvariantCulture, out uint bits))
+            return bits;
+
+        return unchecked((uint)int.Parse(value, CultureInfo.InvariantCulture));
+    }
 
     private Vector2[] ParseUVs()
     {
