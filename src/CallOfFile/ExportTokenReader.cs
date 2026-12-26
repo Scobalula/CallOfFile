@@ -24,6 +24,8 @@ public sealed class ExportTokenReader(TextReader reader) : TokenReader
     private string _line = string.Empty;
 
     private int _lineNumber;
+    private int _argument;
+    private int _tokenStart;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ExportTokenReader"/> class.
@@ -46,35 +48,39 @@ public sealed class ExportTokenReader(TextReader reader) : TokenReader
     /// <inheritdoc/>
     public override TokenData? ReadToken()
     {
-        while (reader.ReadLine() is { } line)
+        while (_argument >= _arguments.Count)
         {
+            if (reader.ReadLine() is not { } line)
+                return null;
+
             _line = line;
             _lineNumber++;
+            _argument = 0;
 
             var content = line.AsSpan().Trim();
             var commentLength = content.StartsWith("//") ? 2 : content.StartsWith(";") ? 1 : 0;
 
             if (commentLength > 0)
-                return new TokenDataComment(Token.Find(content[..commentLength], 1)!, content[commentLength..].TrimStart().ToString());
+            {
+                _arguments.Clear();
+                return new TokenDataComment(Token.Find(content[..commentLength], 1, false)!, content[commentLength..].TrimStart().ToString());
+            }
 
             Tokenize();
-
-            if (_arguments.Count == 0)
-                continue;
-
-            var token = Token.Find(line.AsSpan(_arguments[0]), _arguments.Count - 1) ?? throw new InvalidDataException($"Unrecognized token on line {_lineNumber}: {line}");
-
-            try
-            {
-                return Parse(token);
-            }
-            catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentOutOfRangeException)
-            {
-                throw new InvalidDataException($"Invalid {token.Name} token on line {_lineNumber}: {line}", exception);
-            }
         }
 
-        return null;
+        _tokenStart = _argument;
+        var name = _line.AsSpan(_arguments[_tokenStart]);
+        var token = FindToken(name) ?? throw new InvalidDataException($"Unrecognized token on line {_lineNumber}: {_line}");
+
+        try
+        {
+            return Parse(token);
+        }
+        catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentOutOfRangeException)
+        {
+            throw new InvalidDataException($"Invalid {token.Name} token on line {_lineNumber}: {_line}", exception);
+        }
     }
 
     /// <inheritdoc/>
@@ -82,6 +88,26 @@ public sealed class ExportTokenReader(TextReader reader) : TokenReader
     {
         if (_ownsReader)
             reader.Dispose();
+    }
+
+    private Token? FindToken(ReadOnlySpan<char> name)
+    {
+        for (int i = _tokenStart + 1; i < _arguments.Count; i++)
+        {
+            var range = _arguments[i];
+            bool quoted = range.End.Value < _line.Length && _line[range.End.Value] == '"' && _line[range.Start.Value - 1] == '"';
+            if (quoted || !Token.IsTextToken(_line.AsSpan(range)))
+                continue;
+
+            if (Token.Find(name, i - _tokenStart - 1, true) is { } token)
+            {
+                _argument = i;
+                return token;
+            }
+        }
+
+        _argument = _arguments.Count;
+        return Token.Find(name, _argument - _tokenStart - 1, false);
     }
 
     private void Tokenize()
@@ -146,7 +172,7 @@ public sealed class ExportTokenReader(TextReader reader) : TokenReader
         _ => throw new UnreachableException(),
     };
 
-    private T Parse<T>(int index) where T : ISpanParsable<T> => T.Parse(_line.AsSpan(_arguments[index]), CultureInfo.InvariantCulture);
+    private T Parse<T>(int index) where T : ISpanParsable<T> => T.Parse(_line.AsSpan(_arguments[_tokenStart + index]), CultureInfo.InvariantCulture);
 
     private Vector2[] ParseUVs()
     {

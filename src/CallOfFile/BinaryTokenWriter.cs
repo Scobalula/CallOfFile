@@ -247,6 +247,9 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
 
     private void WriteHash(string name, TokenDataType dataType)
     {
+        if (name is "SBONES" or "SBONE")
+            throw new NotSupportedException($"The '{name}' token is only supported in text exports.");
+
         Align();
         Write(Token.CalculateHash(name, dataType));
     }

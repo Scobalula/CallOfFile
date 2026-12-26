@@ -4,6 +4,8 @@ Call of File is a .NET library for reading and writing Call of Duty's XMODEL_EXP
 
 Call of File currently is only tested on files from Call of Duty 4 and higher.
 
+Version 8 XModel text exports support the `SBONES` and `SBONE` vertex weight records. These records are specific to the text format.
+
 # Using Call of Duty
 
 Install the package from NuGet:

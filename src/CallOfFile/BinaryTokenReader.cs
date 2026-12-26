@@ -78,8 +78,16 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
 
     private static byte[] Decompress(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 9 || !data.StartsWith("*LZ4*"u8))
+        if (!data.StartsWith("*LZ4*"u8))
+        {
+            if (data.Length >= 4 && data.Length % 4 == 0 && Token.Find(BinaryPrimitives.ReadUInt16LittleEndian(data)) != null)
+                return data.ToArray();
+
             throw new InvalidDataException("Data is not a valid *_BIN file.");
+        }
+
+        if (data.Length < 9)
+            throw new InvalidDataException("Incomplete *_BIN compression header.");
 
         var buffer = GC.AllocateUninitializedArray<byte>(BinaryPrimitives.ReadInt32LittleEndian(data[5..]));
 

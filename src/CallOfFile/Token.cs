@@ -81,7 +81,13 @@ public sealed class Token(string name, TokenDataType dataType)
 
     private static readonly FrozenDictionary<ushort, Token> TokensByHash = KnownTokens.ToFrozenDictionary(token => token.Hash);
 
-    private static readonly FrozenDictionary<string, Token[]>.AlternateLookup<ReadOnlySpan<char>> TokensByName = KnownTokens.GroupBy(token => token.Name).ToFrozenDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly Token[] TextOnlyTokens =
+    [
+        new("SBONES", TokenDataType.UShort),
+        new("SBONE", TokenDataType.BoneWeight),
+    ];
+
+    private static readonly FrozenDictionary<string, Token[]>.AlternateLookup<ReadOnlySpan<char>> TokensByName = KnownTokens.Concat(TextOnlyTokens).GroupBy(token => token.Name).ToFrozenDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>
     /// Gets the name of the token.
@@ -129,20 +135,23 @@ public sealed class Token(string name, TokenDataType dataType)
     /// </summary>
     /// <param name="name">The name of the token.</param>
     /// <param name="argumentCount">The number of arguments that follow the name.</param>
+    /// <param name="exact">Whether the argument count must match a token with a single representation.</param>
     /// <returns>The matching token, or <see langword="null"/> if no token matches.</returns>
-    internal static Token? Find(ReadOnlySpan<char> name, int argumentCount)
+    internal static Token? Find(ReadOnlySpan<char> name, int argumentCount, bool exact)
     {
         if (!TokensByName.TryGetValue(name, out var candidates))
             return null;
 
         foreach (var candidate in candidates)
         {
-            if (candidates.Length == 1 || GetArgumentCount(candidate.DataType) == argumentCount)
+            if ((!exact && candidates.Length == 1) || GetArgumentCount(candidate.DataType) == argumentCount)
                 return candidate;
         }
 
         return null;
     }
+
+    internal static bool IsTextToken(ReadOnlySpan<char> name) => TokensByName.ContainsKey(name);
 
     private static int GetArgumentCount(TokenDataType dataType) => dataType switch
     {
