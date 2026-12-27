@@ -71,7 +71,7 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
             TokenDataType.UShortStringX3 => new TokenDataUIntStringX3(token, Read<ushort>(), ReadString(), ReadString(), ReadString()),
             TokenDataType.IntString => new TokenDataUIntString(token, ReadAligned<uint>(), ReadString()),
             TokenDataType.Tri => new TokenDataTri(token, Read<byte>(), Read<byte>()),
-            TokenDataType.Tri16 => new TokenDataTri(token, Read<ushort>(), Read<ushort>()),
+            TokenDataType.Tri16 => new TokenDataTri(token, ReadAligned<ushort>(), Read<ushort>()),
             _ => throw new UnreachableException(),
         };
     }

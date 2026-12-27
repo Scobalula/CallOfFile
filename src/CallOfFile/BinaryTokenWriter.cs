@@ -161,6 +161,7 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
     public override void WriteTri16(string name, int objectIndex, int materialIndex)
     {
         WriteHash(name, TokenDataType.Tri16);
+        Align();
         Write((ushort)objectIndex);
         Write((ushort)materialIndex);
     }
