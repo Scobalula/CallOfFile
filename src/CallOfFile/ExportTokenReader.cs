@@ -67,15 +67,18 @@ public sealed class ExportTokenReader(byte[] data) : TokenReader
             TokenDataType.UInt => new TokenDataUInt(token, ReadInteger<uint>()),
             TokenDataType.Float => new TokenDataFloat(token, ReadFloat()),
             TokenDataType.Vector2 => new TokenDataVector2(token, ReadVector2()),
-            TokenDataType.Vector3 or TokenDataType.Vector316Bit => new TokenDataVector3(token, ReadVector3()),
-            TokenDataType.Vector4 or TokenDataType.Vector48Bit => new TokenDataVector4(token, ReadVector4()),
+            TokenDataType.Vector3 => new TokenDataVector3(token, ReadVector3()),
+            TokenDataType.Vector316Bit => new TokenDataVector3(token, ReadVector3()),
+            TokenDataType.Vector4 => new TokenDataVector4(token, ReadVector4()),
+            TokenDataType.Vector48Bit => new TokenDataVector4(token, ReadVector4()),
             TokenDataType.BoneWeight => new TokenDataBoneWeight(token, ReadInteger<ushort>(), ReadFloat()),
             TokenDataType.BoneInfo => new TokenDataBoneInfo(token, ReadInteger<int>(), ReadInteger<int>(), ReadString()),
             TokenDataType.UVSet => new TokenDataUVSet(token, ReadUVs().ToArray()),
             TokenDataType.UShortString => new TokenDataUIntString(token, ReadInteger<ushort>(), ReadString()),
             TokenDataType.UShortStringX3 => new TokenDataUIntStringX3(token, ReadInteger<ushort>(), ReadString(), ReadString(), ReadString()),
             TokenDataType.IntString => new TokenDataUIntString(token, ReadIntStringValue(), ReadString()),
-            TokenDataType.Tri or TokenDataType.Tri16 => new TokenDataTri(token, ReadInteger<int>(), ReadTriMaterial()),
+            TokenDataType.Tri => new TokenDataTri(token, ReadInteger<int>(), ReadTriMaterial()),
+            TokenDataType.Tri16 => new TokenDataTri(token, ReadInteger<int>(), ReadTriMaterial()),
             _ => throw new UnreachableException(),
         };
     }
@@ -104,12 +107,13 @@ public sealed class ExportTokenReader(byte[] data) : TokenReader
 
     private static bool IsSeparator(byte value) => value is <= (byte)' ' or (byte)',';
 
-    private static bool HasValues(TokenDataType dataType, int numberCount, bool hasString) => dataType switch
+    private static (int NumberCount, bool HasString) GetValueLayout(TokenDataType dataType) => dataType switch
     {
-        TokenDataType.BoneInfo => numberCount == 2 && hasString,
-        TokenDataType.BoneWeight => numberCount == 2 && !hasString,
-        TokenDataType.UShortString or TokenDataType.IntString => numberCount == 1 && hasString,
-        _ => numberCount == 1 && !hasString,
+        TokenDataType.BoneInfo => (2, true),
+        TokenDataType.BoneWeight => (2, false),
+        TokenDataType.UShortString => (1, true),
+        TokenDataType.IntString => (1, true),
+        _ => (1, false),
     };
 
     private BinaryTokenWriter ConvertChunk(int start, int end)
@@ -257,7 +261,7 @@ public sealed class ExportTokenReader(byte[] data) : TokenReader
 
         foreach (var token in tokens)
         {
-            if (HasValues(token.DataType, numberCount, hasString))
+            if (GetValueLayout(token.DataType) == (numberCount, hasString))
                 return token;
         }
 
@@ -284,7 +288,7 @@ public sealed class ExportTokenReader(byte[] data) : TokenReader
 
     private bool IsComment(int position) => _buffer[position] == ';' || _buffer.AsSpan(position).StartsWith("//"u8);
 
-    private bool IsNumber(int position) => position < _buffer.Length && _buffer[position] is >= (byte)'0' and <= (byte)'9' or (byte)'-' or (byte)'+' or (byte)'.';
+    private bool IsNumber(int position) => position < _buffer.Length && "0123456789+-."u8.Contains(_buffer[position]);
 
     private bool IsString(int position)
     {
@@ -323,7 +327,7 @@ public sealed class ExportTokenReader(byte[] data) : TokenReader
 
         var end = ++start;
 
-        while (end < _buffer.Length && _buffer[end] is not ((byte)'"' or (byte)'\r' or (byte)'\n'))
+        while (end < _buffer.Length && !"\"\r\n"u8.Contains(_buffer[end]))
             end += _buffer.AsSpan(end).StartsWith("\\\""u8) ? 2 : 1;
 
         if (end >= _buffer.Length || _buffer[end] != '"')

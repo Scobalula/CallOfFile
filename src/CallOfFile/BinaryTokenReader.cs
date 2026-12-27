@@ -109,6 +109,32 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
         return buffer;
     }
 
+    private static int GetFixedSize(TokenDataType dataType) => dataType switch
+    {
+        TokenDataType.Comment => 4,
+        TokenDataType.Section => 4,
+        TokenDataType.Short => 4,
+        TokenDataType.UShort => 4,
+        TokenDataType.UShortString => 4,
+        TokenDataType.UShortStringX3 => 4,
+        TokenDataType.Tri => 4,
+        TokenDataType.Vector2 => 12,
+        TokenDataType.BoneInfo => 12,
+        TokenDataType.Vector3 => 16,
+        TokenDataType.Vector4 => 20,
+        _ => 8,
+    };
+
+    private static int GetStringCount(TokenDataType dataType) => dataType switch
+    {
+        TokenDataType.Comment => 1,
+        TokenDataType.BoneInfo => 1,
+        TokenDataType.UShortString => 1,
+        TokenDataType.IntString => 1,
+        TokenDataType.UShortStringX3 => 3,
+        _ => 0,
+    };
+
     private MemoryStream ConvertChunk(int start, int end)
     {
         var reader = new BinaryTokenReader(_buffer.AsSpan(start..end));
@@ -133,20 +159,16 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
         return Math.Min(position, _buffer.Length);
     }
 
-    private int SkipToken(int position) => _buffer.Length - position < 4 ? _buffer.Length : Token.Find(BitConverter.ToUInt16(_buffer, position))?.DataType switch
+    private int SkipToken(int position)
     {
-        null => _buffer.Length,
-        TokenDataType.Section or TokenDataType.Short or TokenDataType.UShort or TokenDataType.Tri => position + 4,
-        TokenDataType.Vector2 => position + 12,
-        TokenDataType.Vector3 => position + 16,
-        TokenDataType.Vector4 => position + 20,
-        TokenDataType.UVSet => position + 4 + Math.Max((int)BitConverter.ToUInt16(_buffer, position + 2), 1) * 8,
-        TokenDataType.Comment or TokenDataType.UShortString => SkipStrings(position + 4, 1),
-        TokenDataType.UShortStringX3 => SkipStrings(position + 4, 3),
-        TokenDataType.IntString => SkipStrings(position + 8, 1),
-        TokenDataType.BoneInfo => SkipStrings(position + 12, 1),
-        _ => position + 8,
-    };
+        if (_buffer.Length - position < 4 || Token.Find(BitConverter.ToUInt16(_buffer, position)) is not { } token)
+            return _buffer.Length;
+
+        if (token.DataType == TokenDataType.UVSet)
+            return position + 4 + Math.Max((int)BitConverter.ToUInt16(_buffer, position + 2), 1) * 8;
+
+        return SkipStrings(position + GetFixedSize(token.DataType), GetStringCount(token.DataType));
+    }
 
     private int SkipStrings(int position, int count)
     {
