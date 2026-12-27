@@ -4,93 +4,143 @@
 // -----------------------------------------------
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 
 namespace CallOfFile;
 
 /// <summary>
 /// A writer that produces *_EXPORT files.
 /// </summary>
-/// <param name="writer">The text writer to write to.</param>
-public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
+public sealed class ExportTokenWriter : TokenWriter
 {
-    private readonly bool _ownsWriter;
+    private const int FlushSize = 1 << 16;
+
+    private const int MaximumValueLength = 32;
+
+    private readonly Stream? _stream;
+
+    private readonly TextWriter? _writer;
+
+    private readonly bool _ownsStream;
+
+    private readonly byte[] _newLine;
+
+    private byte[] _buffer = new byte[FlushSize * 2];
+
+    private int _position;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
     /// </summary>
     /// <param name="fileName">The path to the file to write to.</param>
-    public ExportTokenWriter(string fileName) : this(new StreamWriter(fileName))
+    public ExportTokenWriter(string fileName) : this(File.Create(fileName))
     {
-        _ownsWriter = true;
+        _ownsStream = true;
     }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
     /// </summary>
     /// <param name="stream">The stream to write to.</param>
-    public ExportTokenWriter(Stream stream) : this(new StreamWriter(stream, leaveOpen: true))
+    public ExportTokenWriter(Stream stream)
     {
-        _ownsWriter = true;
+        _stream = stream;
+        _newLine = Encoding.UTF8.GetBytes(Environment.NewLine);
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ExportTokenWriter"/> class.
+    /// </summary>
+    /// <param name="writer">The text writer to write to.</param>
+    public ExportTokenWriter(TextWriter writer)
+    {
+        _writer = writer;
+        _newLine = Encoding.UTF8.GetBytes(writer.NewLine);
     }
 
     /// <inheritdoc/>
     public override void WriteSection(string name)
     {
-        writer.WriteLine(name);
+        Write(name);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteComment(string name, string value)
     {
-        writer.WriteLine($"{name} {value}");
+        Write(name);
+        Write(" ");
+        Write(value);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteBoneInfo(string name, int boneIndex, int parentIndex, string boneName)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {boneIndex} {parentIndex} \"{boneName}\""));
+        Write(name);
+        WriteValue(boneIndex);
+        WriteValue(parentIndex);
+        WriteQuoted(boneName);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteFloat(string name, float value)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+        Write(name);
+        WriteValue(value);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteInt(string name, int value)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+        Write(name);
+        WriteValue(value);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteUInt(string name, uint value)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+        Write(name);
+        WriteValue(value);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteShort(string name, short value)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+        Write(name);
+        WriteValue(value);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteUShort(string name, ushort value)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value}"));
+        Write(name);
+        WriteValue(value);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteVector2(string name, Vector2 value)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value.X} {value.Y}"));
+        Write(name);
+        WriteValue(value.X);
+        WriteValue(value.Y);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteVector3(string name, Vector3 value)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value.X} {value.Y} {value.Z}"));
+        Write(name);
+        WriteValue(value.X);
+        WriteValue(value.Y);
+        WriteValue(value.Z);
+        WriteLine();
     }
 
     /// <inheritdoc/>
@@ -102,7 +152,12 @@ public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
     /// <inheritdoc/>
     public override void WriteVector4(string name, Vector4 value)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {value.X} {value.Y} {value.Z} {value.W}"));
+        Write(name);
+        WriteValue(value.X);
+        WriteValue(value.Y);
+        WriteValue(value.Z);
+        WriteValue(value.W);
+        WriteLine();
     }
 
     /// <inheritdoc/>
@@ -114,13 +169,20 @@ public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
     /// <inheritdoc/>
     public override void WriteBoneWeight(string name, int boneIndex, float boneWeight)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {boneIndex} {boneWeight}"));
+        Write(name);
+        WriteValue(boneIndex);
+        WriteValue(boneWeight);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteTri(string name, int objectIndex, int materialIndex)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {objectIndex} {materialIndex} 0 0"));
+        Write(name);
+        WriteValue(objectIndex);
+        WriteValue(materialIndex);
+        Write(" 0 0");
+        WriteLine();
     }
 
     /// <inheritdoc/>
@@ -132,39 +194,130 @@ public sealed class ExportTokenWriter(TextWriter writer) : TokenWriter
     /// <inheritdoc/>
     public override void WriteUVSet(string name, ReadOnlySpan<Vector2> values)
     {
-        writer.Write(string.Create(CultureInfo.InvariantCulture, $"{name} {values.Length}"));
+        Write(name);
+        WriteValue(values.Length);
 
         foreach (var value in values)
-            writer.Write(string.Create(CultureInfo.InvariantCulture, $" {value.X} {value.Y}"));
+        {
+            WriteValue(value.X);
+            WriteValue(value.Y);
+        }
 
-        writer.WriteLine();
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteUShortString(string name, ushort integerValue, string stringValue)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {integerValue} \"{stringValue}\""));
+        Write(name);
+        WriteValue(integerValue);
+        WriteQuoted(stringValue);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteIntString(string name, uint integerValue, string stringValue)
     {
-        int signedValue = unchecked((int)integerValue);
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {signedValue} \"{stringValue}\""));
+        Write(name);
+        WriteValue(unchecked((int)integerValue));
+        WriteQuoted(stringValue);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void WriteUShortStringX3(string name, ushort integerValue, string stringValue1, string stringValue2, string stringValue3)
     {
-        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name} {integerValue} \"{stringValue1}\" \"{stringValue2}\" \"{stringValue3}\""));
+        Write(name);
+        WriteValue(integerValue);
+        WriteQuoted(stringValue1);
+        WriteQuoted(stringValue2);
+        WriteQuoted(stringValue3);
+        WriteLine();
     }
 
     /// <inheritdoc/>
     public override void Dispose()
     {
-        if (_ownsWriter)
-            writer.Dispose();
-        else
-            writer.Flush();
+        if (_stream is { CanWrite: false })
+            return;
+
+        try
+        {
+            Flush();
+            _writer?.Flush();
+            _stream?.Flush();
+        }
+        finally
+        {
+            if (_ownsStream)
+                _stream?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Appends text produced by another writer.
+    /// </summary>
+    /// <param name="text">The text to append.</param>
+    internal void Append(MemoryStream text)
+    {
+        Flush();
+        Write(text.GetBuffer().AsSpan(0, (int)text.Length));
+    }
+
+    private void Flush()
+    {
+        Write(_buffer.AsSpan(0, _position));
+        _position = 0;
+    }
+
+    private void Write(ReadOnlySpan<byte> text)
+    {
+        _stream?.Write(text);
+        _writer?.Write(Encoding.UTF8.GetString(text));
+    }
+
+    private void EnsureCapacity(int size)
+    {
+        if (_position + size > _buffer.Length)
+            Array.Resize(ref _buffer, Math.Max(_buffer.Length * 2, _position + size));
+    }
+
+    private void Write(string text)
+    {
+        EnsureCapacity(Encoding.UTF8.GetMaxByteCount(text.Length));
+        _position += Encoding.UTF8.GetBytes(text, _buffer.AsSpan(_position));
+    }
+
+    private void WriteQuoted(string text)
+    {
+        Write(" \"");
+        Write(text);
+        Write("\"");
+    }
+
+    private void WriteValue(long value)
+    {
+        EnsureCapacity(MaximumValueLength);
+        _buffer[_position++] = (byte)' ';
+        value.TryFormat(_buffer.AsSpan(_position), out var length, default, CultureInfo.InvariantCulture);
+        _position += length;
+    }
+
+    private void WriteValue(float value)
+    {
+        EnsureCapacity(MaximumValueLength);
+        _buffer[_position++] = (byte)' ';
+        value.TryFormat(_buffer.AsSpan(_position), out var length, default, CultureInfo.InvariantCulture);
+        _position += length;
+    }
+
+    private void WriteLine()
+    {
+        EnsureCapacity(_newLine.Length);
+        _newLine.CopyTo(_buffer, _position);
+        _position += _newLine.Length;
+
+        if (_writer is not null || _position >= FlushSize)
+            Flush();
     }
 }

@@ -3,16 +3,16 @@
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
 using System.Collections.Concurrent;
+using System.CommandLine;
 using System.Diagnostics;
 using Spectre.Console;
-using Spectre.Console.Cli;
 
 namespace CallOfFile.CLI;
 
 /// <summary>
 /// Converts between *_EXPORT and *_BIN files.
 /// </summary>
-public sealed class ConvertCommand : Command<ConvertSettings>
+public sealed class ConvertCommand : RootCommand
 {
     private static readonly Dictionary<string, string> Counterparts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -22,10 +22,24 @@ public sealed class ConvertCommand : Command<ConvertSettings>
         [".xanim_bin"] = ".xanim_export",
     };
 
-    /// <inheritdoc/>
-    protected override int Execute(CommandContext context, ConvertSettings settings, CancellationToken cancellationToken)
+    private readonly Argument<string[]> _paths = new("paths") { Description = "Files or folders to convert.", Arity = ArgumentArity.OneOrMore };
+
+    private readonly Option<TargetFormat?> _to = new("--to", "-t") { Description = "Format to convert to.", HelpName = "bin|export" };
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ConvertCommand"/> class.
+    /// </summary>
+    public ConvertCommand() : base("Converts between *_EXPORT and *_BIN files.")
     {
-        var inputs = settings.Paths.SelectMany(Expand).Where(file => settings.To is null || Path.GetExtension(file).EndsWith("_bin", StringComparison.OrdinalIgnoreCase) == (settings.To == TargetFormat.Export)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Add(_paths);
+        Add(_to);
+        SetAction(Execute);
+    }
+
+    private int Execute(ParseResult result)
+    {
+        var format = result.GetValue(_to);
+        var inputs = result.GetRequiredValue(_paths).SelectMany(Expand).Where(file => format is null || Path.GetExtension(file).EndsWith("_bin", StringComparison.OrdinalIgnoreCase) == (format == TargetFormat.Export)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         if (inputs.Count == 0)
         {
@@ -46,7 +60,7 @@ public sealed class ConvertCommand : Command<ConvertSettings>
         {
             var task = progress.AddTask($"Converting {inputs.Count} files", maxValue: inputs.Count);
 
-            Parallel.ForEach(inputs, new ParallelOptions { CancellationToken = cancellationToken }, input =>
+            Parallel.ForEach(inputs, new ParallelOptions { MaxDegreeOfParallelism = 4 }, input =>
             {
                 try
                 {
@@ -91,16 +105,20 @@ public sealed class ConvertCommand : Command<ConvertSettings>
     {
         var output = GetOutputPath(input) ?? throw new NotSupportedException("Unsupported file type.");
 
+        var temporary = Path.Combine(Path.GetDirectoryName(output)!, Path.GetRandomFileName() + Path.GetExtension(output));
+
         using var reader = TokenReader.Create(input);
 
         try
         {
-            using var writer = TokenWriter.Create(output);
-            writer.WriteTokens(reader.ReadTokens());
+            using (var writer = TokenWriter.Create(temporary))
+                reader.CopyTo(writer);
+
+            File.Move(temporary, output, true);
         }
         catch
         {
-            File.Delete(output);
+            File.Delete(temporary);
             throw;
         }
     }

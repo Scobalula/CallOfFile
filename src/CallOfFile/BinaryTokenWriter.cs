@@ -7,7 +7,6 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using K4os.Compression.LZ4;
 
 namespace CallOfFile;
 
@@ -17,11 +16,21 @@ namespace CallOfFile;
 /// <param name="output">The stream to write to.</param>
 public sealed class BinaryTokenWriter(Stream output) : TokenWriter
 {
+    private const int BufferSize = 1 << 16;
+
+    private const int BlockSize = 1 << 20;
+
+    private const int MaximumUVCount = 16;
+
     private readonly bool _ownsOutput;
 
-    private byte[] _buffer = new byte[65536];
+    private readonly List<CompressedBlock> _blocks = [];
+
+    private byte[] _buffer = new byte[BufferSize];
 
     private int _position;
+
+    private int _completedLength;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BinaryTokenWriter"/> class.
@@ -112,12 +121,10 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
     /// <inheritdoc/>
     public override void WriteVector316Bit(string name, Vector3 value)
     {
-        var scaled = Vector3.Round(value * short.MaxValue);
-
         WriteHash(name, TokenDataType.Vector316Bit);
-        Write((short)scaled.X);
-        Write((short)scaled.Y);
-        Write((short)scaled.Z);
+        Write(ToNormalizedShort(value.X));
+        Write(ToNormalizedShort(value.Y));
+        Write(ToNormalizedShort(value.Z));
     }
 
     /// <inheritdoc/>
@@ -131,30 +138,28 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
     /// <inheritdoc/>
     public override void WriteVector48Bit(string name, Vector4 value)
     {
-        var scaled = Vector4.Round(value * byte.MaxValue);
-
         WriteHash(name, TokenDataType.Vector48Bit);
         Align();
-        Write((byte)scaled.X);
-        Write((byte)scaled.Y);
-        Write((byte)scaled.Z);
-        Write((byte)scaled.W);
+        Write(ToNormalizedByte(value.X));
+        Write(ToNormalizedByte(value.Y));
+        Write(ToNormalizedByte(value.Z));
+        Write(ToNormalizedByte(value.W));
     }
 
     /// <inheritdoc/>
     public override void WriteBoneWeight(string name, int boneIndex, float boneWeight)
     {
         WriteHash(name, TokenDataType.BoneWeight);
-        Write((ushort)boneIndex);
-        Write(boneWeight);
+        Write(ToUShort(name, boneIndex));
+        Write(Math.Clamp(boneWeight, 0.0f, 1.0f));
     }
 
     /// <inheritdoc/>
     public override void WriteTri(string name, int objectIndex, int materialIndex)
     {
         WriteHash(name, TokenDataType.Tri);
-        Write((byte)objectIndex);
-        Write((byte)materialIndex);
+        Write(ToByte(name, objectIndex));
+        Write(ToByte(name, materialIndex));
     }
 
     /// <inheritdoc/>
@@ -162,13 +167,16 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
     {
         WriteHash(name, TokenDataType.Tri16);
         Align();
-        Write((ushort)objectIndex);
-        Write((ushort)materialIndex);
+        Write(ToUShort(name, objectIndex));
+        Write(ToUShort(name, materialIndex));
     }
 
     /// <inheritdoc/>
     public override void WriteUVSet(string name, ReadOnlySpan<Vector2> values)
     {
+        if (values.Length > MaximumUVCount)
+            throw new InvalidDataException($"{name} has {values.Length} UV layers but the maximum is {MaximumUVCount}.");
+
         WriteHash(name, TokenDataType.UVSet);
         Write((ushort)values.Length);
 
@@ -210,18 +218,14 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
     {
         try
         {
-            Align();
-            EnsureCapacity(0);
-
-            var compressed = GC.AllocateUninitializedArray<byte>(LZ4Codec.MaximumOutputSize(_position));
-            var compressedLength = LZ4Codec.Encode(_buffer.AsSpan(0, _position), compressed);
+            CompleteBlocks();
 
             Span<byte> header = stackalloc byte[9];
             "*LZ4*"u8.CopyTo(header);
-            BinaryPrimitives.WriteInt32LittleEndian(header[5..], _position);
+            BinaryPrimitives.WriteInt32LittleEndian(header[5..], _completedLength);
 
             output.Write(header);
-            output.Write(compressed, 0, compressedLength);
+            CompressedBlock.Write(output, _blocks);
             output.Flush();
         }
         finally
@@ -231,12 +235,52 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
         }
     }
 
+    /// <summary>
+    /// Compresses the tokens written so far.
+    /// </summary>
+    internal void CompleteBlocks()
+    {
+        Align();
+
+        if (_position == 0)
+            return;
+
+        EnsureCapacity(0);
+
+        var payload = _buffer.AsMemory(0, _position);
+        var blocks = new CompressedBlock[(_position - 1) / BlockSize + 1];
+
+        Parallel.For(0, blocks.Length, index => blocks[index] = new CompressedBlock(payload.Span[(index * BlockSize)..Math.Min((index + 1) * BlockSize, payload.Length)]));
+
+        _blocks.AddRange(blocks);
+        _completedLength = checked(_completedLength + _position);
+        _buffer = [];
+        _position = 0;
+    }
+
+    /// <summary>
+    /// Appends the completed tokens of another writer.
+    /// </summary>
+    /// <param name="other">The writer to append.</param>
+    internal void Append(BinaryTokenWriter other)
+    {
+        CompleteBlocks();
+        _blocks.AddRange(other._blocks);
+        _completedLength = checked(_completedLength + other._completedLength);
+    }
+
+    private static short ToNormalizedShort(float value) => (short)(Math.Clamp(value, -1.0f, 1.0f) * short.MaxValue + (value < 0.0f ? -0.5f : 0.5f));
+
+    private static byte ToNormalizedByte(float value) => (byte)(Math.Clamp(value, 0.0f, 1.0f) * byte.MaxValue + 0.5f);
+
+    private static byte ToByte(string name, int value) => value is >= byte.MinValue and <= byte.MaxValue ? (byte)value : throw new InvalidDataException($"{value} is out of range for {name}.");
+
     private void Align() => _position = (_position + 3) & ~3;
 
     private void EnsureCapacity(int size)
     {
         if (_position + size > _buffer.Length)
-            Array.Resize(ref _buffer, Math.Max(_buffer.Length * 2, _position + size));
+            Array.Resize(ref _buffer, Math.Max(Math.Max(_buffer.Length * 2, BufferSize), _position + size));
     }
 
     private void Write<T>(T value) where T : unmanaged
@@ -248,9 +292,6 @@ public sealed class BinaryTokenWriter(Stream output) : TokenWriter
 
     private void WriteHash(string name, TokenDataType dataType)
     {
-        if (name is "SBONES" or "SBONE")
-            throw new NotSupportedException($"The '{name}' token is only supported in text exports.");
-
         Align();
         Write(Token.CalculateHash(name, dataType));
     }

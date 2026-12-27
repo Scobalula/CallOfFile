@@ -7,7 +7,6 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 using K4os.Compression.LZ4;
 
 namespace CallOfFile;
@@ -19,6 +18,8 @@ namespace CallOfFile;
 /// <exception cref="InvalidDataException">Thrown if the data is not a valid *_BIN file.</exception>
 public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
 {
+    private const int ChunkSize = 1 << 18;
+
     private readonly byte[] _buffer = Decompress(data);
 
     private int _position;
@@ -42,13 +43,8 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
     /// <inheritdoc/>
     public override TokenData? ReadToken()
     {
-        Align();
-
-        if (_position >= _buffer.Length)
+        if (ReadHeader() is not { } token)
             return null;
-
-        var hash = Read<ushort>();
-        var token = Token.Find(hash) ?? throw new InvalidDataException($"Unrecognized token hash 0x{hash:X4} at offset {_position - 2}.");
 
         return token.DataType switch
         {
@@ -62,11 +58,11 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
             TokenDataType.Vector2 => new TokenDataVector2(token, ReadAligned<Vector2>()),
             TokenDataType.Vector3 => new TokenDataVector3(token, ReadAligned<Vector3>()),
             TokenDataType.Vector4 => new TokenDataVector4(token, ReadAligned<Vector4>()),
-            TokenDataType.Vector316Bit => new TokenDataVector3(token, new Vector3(Read<short>(), Read<short>(), Read<short>()) / short.MaxValue),
-            TokenDataType.Vector48Bit => new TokenDataVector4(token, new Vector4(ReadAligned<byte>(), Read<byte>(), Read<byte>(), Read<byte>()) / byte.MaxValue),
+            TokenDataType.Vector316Bit => new TokenDataVector3(token, ReadVector316Bit()),
+            TokenDataType.Vector48Bit => new TokenDataVector4(token, ReadVector48Bit()),
             TokenDataType.BoneWeight => new TokenDataBoneWeight(token, Read<ushort>(), Read<float>()),
             TokenDataType.BoneInfo => new TokenDataBoneInfo(token, ReadAligned<int>(), Read<int>(), ReadString()),
-            TokenDataType.UVSet => new TokenDataUVSet(token, ReadUVs()),
+            TokenDataType.UVSet => new TokenDataUVSet(token, ReadUVs().ToArray()),
             TokenDataType.UShortString => new TokenDataUIntString(token, Read<ushort>(), ReadString()),
             TokenDataType.UShortStringX3 => new TokenDataUIntStringX3(token, Read<ushort>(), ReadString(), ReadString(), ReadString()),
             TokenDataType.IntString => new TokenDataUIntString(token, ReadAligned<uint>(), ReadString()),
@@ -74,6 +70,17 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
             TokenDataType.Tri16 => new TokenDataTri(token, ReadAligned<ushort>(), Read<ushort>()),
             _ => throw new UnreachableException(),
         };
+    }
+
+    /// <inheritdoc/>
+    public override void CopyTo(TokenWriter writer)
+    {
+        if (writer is ExportTokenWriter output && _buffer.Length - _position > ChunkSize)
+            _position = OrderedChunks.Convert(_position, _buffer.Length, FindChunkEnd, ConvertChunk, output.Append);
+
+        while (CopyToken(writer))
+        {
+        }
     }
 
     private static byte[] Decompress(ReadOnlySpan<byte> data)
@@ -89,7 +96,12 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
         if (data.Length < 9)
             throw new InvalidDataException("Incomplete *_BIN compression header.");
 
-        var buffer = GC.AllocateUninitializedArray<byte>(BinaryPrimitives.ReadInt32LittleEndian(data[5..]));
+        var length = BinaryPrimitives.ReadInt32LittleEndian(data[5..]);
+
+        if (length < 0 || length > (data.Length - 9) * 255L)
+            throw new InvalidDataException("Invalid *_BIN decompressed size.");
+
+        var buffer = GC.AllocateUninitializedArray<byte>(length);
 
         if (LZ4Codec.Decode(data[9..], buffer) != buffer.Length)
             throw new InvalidDataException("Failed to decompress *_BIN file.");
@@ -97,17 +109,153 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
         return buffer;
     }
 
-    private static byte[] ReadAllBytes(Stream stream)
+    private MemoryStream ConvertChunk(int start, int end)
     {
-        using var memory = new MemoryStream();
-        stream.CopyTo(memory);
-        return memory.ToArray();
+        var reader = new BinaryTokenReader(_buffer.AsSpan(start..end));
+        var output = new MemoryStream(ChunkSize * 4);
+
+        using var writer = new ExportTokenWriter(output);
+
+        while (reader.CopyToken(writer))
+        {
+        }
+
+        return output;
+    }
+
+    private int FindChunkEnd(int start)
+    {
+        var position = start;
+
+        while (position < _buffer.Length && position - start < ChunkSize)
+            position = SkipToken(position);
+
+        return Math.Min(position, _buffer.Length);
+    }
+
+    private int SkipToken(int position) => _buffer.Length - position < 4 ? _buffer.Length : Token.Find(BitConverter.ToUInt16(_buffer, position))?.DataType switch
+    {
+        null => _buffer.Length,
+        TokenDataType.Section or TokenDataType.Short or TokenDataType.UShort or TokenDataType.Tri => position + 4,
+        TokenDataType.Vector2 => position + 12,
+        TokenDataType.Vector3 => position + 16,
+        TokenDataType.Vector4 => position + 20,
+        TokenDataType.UVSet => position + 4 + Math.Max((int)BitConverter.ToUInt16(_buffer, position + 2), 1) * 8,
+        TokenDataType.Comment or TokenDataType.UShortString => SkipStrings(position + 4, 1),
+        TokenDataType.UShortStringX3 => SkipStrings(position + 4, 3),
+        TokenDataType.IntString => SkipStrings(position + 8, 1),
+        TokenDataType.BoneInfo => SkipStrings(position + 12, 1),
+        _ => position + 8,
+    };
+
+    private int SkipStrings(int position, int count)
+    {
+        for (var index = 0; index < count && position < _buffer.Length; index++)
+        {
+            var length = _buffer.AsSpan(position).IndexOf((byte)0);
+
+            if (length < 0)
+                return _buffer.Length;
+
+            position = (position + length + 4) & ~3;
+        }
+
+        return position;
+    }
+
+    private bool CopyToken(TokenWriter writer)
+    {
+        if (ReadHeader() is not { } token)
+            return false;
+
+        var name = token.Name;
+
+        switch (token.DataType)
+        {
+            case TokenDataType.Comment:
+                writer.WriteComment(name, ReadString());
+                break;
+            case TokenDataType.Section:
+                writer.WriteSection(name);
+                break;
+            case TokenDataType.Short:
+                writer.WriteShort(name, Read<short>());
+                break;
+            case TokenDataType.UShort:
+                writer.WriteUShort(name, Read<ushort>());
+                break;
+            case TokenDataType.Int:
+                writer.WriteInt(name, ReadAligned<int>());
+                break;
+            case TokenDataType.UInt:
+                writer.WriteUInt(name, ReadAligned<uint>());
+                break;
+            case TokenDataType.Float:
+                writer.WriteFloat(name, ReadAligned<float>());
+                break;
+            case TokenDataType.Vector2:
+                writer.WriteVector2(name, ReadAligned<Vector2>());
+                break;
+            case TokenDataType.Vector3:
+                writer.WriteVector3(name, ReadAligned<Vector3>());
+                break;
+            case TokenDataType.Vector4:
+                writer.WriteVector4(name, ReadAligned<Vector4>());
+                break;
+            case TokenDataType.Vector316Bit:
+                writer.WriteVector316Bit(name, ReadVector316Bit());
+                break;
+            case TokenDataType.Vector48Bit:
+                writer.WriteVector48Bit(name, ReadVector48Bit());
+                break;
+            case TokenDataType.BoneWeight:
+                writer.WriteBoneWeight(name, Read<ushort>(), Read<float>());
+                break;
+            case TokenDataType.BoneInfo:
+                writer.WriteBoneInfo(name, ReadAligned<int>(), Read<int>(), ReadString());
+                break;
+            case TokenDataType.UVSet:
+                writer.WriteUVSet(name, ReadUVs());
+                break;
+            case TokenDataType.UShortString:
+                writer.WriteUShortString(name, Read<ushort>(), ReadString());
+                break;
+            case TokenDataType.UShortStringX3:
+                writer.WriteUShortStringX3(name, Read<ushort>(), ReadString(), ReadString(), ReadString());
+                break;
+            case TokenDataType.IntString:
+                writer.WriteIntString(name, ReadAligned<uint>(), ReadString());
+                break;
+            case TokenDataType.Tri:
+                writer.WriteTri(name, Read<byte>(), Read<byte>());
+                break;
+            case TokenDataType.Tri16:
+                writer.WriteTri16(name, ReadAligned<ushort>(), Read<ushort>());
+                break;
+        }
+
+        return true;
+    }
+
+    private Token? ReadHeader()
+    {
+        Align();
+
+        if (_position >= _buffer.Length)
+            return null;
+
+        var hash = Read<ushort>();
+
+        return Token.Find(hash) ?? throw new InvalidDataException($"Unrecognized token hash 0x{hash:X4} at offset {_position - 2}.");
     }
 
     private void Align() => _position = (_position + 3) & ~3;
 
     private T Read<T>() where T : unmanaged
     {
+        if (_buffer.Length - _position < Unsafe.SizeOf<T>())
+            throw new InvalidDataException($"Unexpected end of file at offset {_position}.");
+
         var value = MemoryMarshal.Read<T>(_buffer.AsSpan(_position));
         _position += Unsafe.SizeOf<T>();
         return value;
@@ -123,20 +271,28 @@ public sealed class BinaryTokenReader(ReadOnlySpan<byte> data) : TokenReader
     {
         Align();
 
-        var remaining = _buffer.AsSpan(_position);
+        var remaining = _buffer.AsSpan(Math.Min(_position, _buffer.Length));
         var length = remaining.IndexOf((byte)0);
 
         if (length < 0)
             throw new InvalidDataException($"Unterminated string at offset {_position}.");
 
         _position += length + 1;
-        return Encoding.UTF8.GetString(remaining[..length]);
+        return Decode(remaining[..length]);
     }
 
-    private Vector2[] ReadUVs()
+    private Vector3 ReadVector316Bit() => new Vector3(Read<short>(), Read<short>(), Read<short>()) / short.MaxValue;
+
+    private Vector4 ReadVector48Bit() => new Vector4(ReadAligned<byte>(), Read<byte>(), Read<byte>(), Read<byte>()) * (1.0f / byte.MaxValue);
+
+    private ReadOnlySpan<Vector2> ReadUVs()
     {
         var size = Math.Max((int)Read<ushort>(), 1) * Unsafe.SizeOf<Vector2>();
-        var uvs = MemoryMarshal.Cast<byte, Vector2>(_buffer.AsSpan(_position, size)).ToArray();
+
+        if (_buffer.Length - _position < size)
+            throw new InvalidDataException($"Unexpected end of file at offset {_position}.");
+
+        var uvs = MemoryMarshal.Cast<byte, Vector2>(_buffer.AsSpan(_position, size));
         _position += size;
         return uvs;
     }

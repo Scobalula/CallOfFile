@@ -3,6 +3,7 @@
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
 using System.Collections.Frozen;
+using System.Text;
 
 namespace CallOfFile;
 
@@ -13,9 +14,11 @@ namespace CallOfFile;
 /// <param name="dataType">The data type of the token.</param>
 public sealed class Token(string name, TokenDataType dataType)
 {
+    private const int MaximumNameLength = 16;
+
     private static readonly ushort[] CrcTable = CreateCrcTable();
 
-    private static readonly Token[] KnownTokens =
+    private static readonly Token[] Tokens =
     [
         new(";", TokenDataType.Comment),
         new("//", TokenDataType.Comment),
@@ -79,15 +82,9 @@ public sealed class Token(string name, TokenDataType dataType)
         new("Z", TokenDataType.Vector316Bit),
     ];
 
-    private static readonly FrozenDictionary<ushort, Token> TokensByHash = KnownTokens.ToFrozenDictionary(token => token.Hash);
+    private static readonly Token?[] TokensByHash = CreateHashTable();
 
-    private static readonly Token[] TextOnlyTokens =
-    [
-        new("SBONES", TokenDataType.UShort),
-        new("SBONE", TokenDataType.BoneWeight),
-    ];
-
-    private static readonly FrozenDictionary<string, Token[]>.AlternateLookup<ReadOnlySpan<char>> TokensByName = KnownTokens.Concat(TextOnlyTokens).GroupBy(token => token.Name).ToFrozenDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly FrozenDictionary<string, Token[]>.AlternateLookup<ReadOnlySpan<char>> TokensByName = Tokens.GroupBy(token => token.Name).ToFrozenDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>
     /// Gets the name of the token.
@@ -124,43 +121,36 @@ public sealed class Token(string name, TokenDataType dataType)
     }
 
     /// <summary>
-    /// Finds a known token by its binary hash.
+    /// Finds a token by its binary hash.
     /// </summary>
     /// <param name="hash">The binary hash of the token.</param>
     /// <returns>The matching token, or <see langword="null"/> if the hash is unknown.</returns>
-    internal static Token? Find(ushort hash) => TokensByHash.GetValueOrDefault(hash);
+    internal static Token? Find(ushort hash) => TokensByHash[hash];
 
     /// <summary>
-    /// Finds a known token by name and argument count.
+    /// Finds the tokens with the provided name.
     /// </summary>
     /// <param name="name">The name of the token.</param>
-    /// <param name="argumentCount">The number of arguments that follow the name.</param>
-    /// <param name="exact">Whether the argument count must match a token with a single representation.</param>
-    /// <returns>The matching token, or <see langword="null"/> if no token matches.</returns>
-    internal static Token? Find(ReadOnlySpan<char> name, int argumentCount, bool exact)
+    /// <returns>The matching tokens, one for each data type the name is used with.</returns>
+    internal static Token[] Find(ReadOnlySpan<byte> name)
     {
-        if (!TokensByName.TryGetValue(name, out var candidates))
-            return null;
+        Span<char> characters = stackalloc char[MaximumNameLength];
 
-        foreach (var candidate in candidates)
-        {
-            if ((!exact && candidates.Length == 1) || GetArgumentCount(candidate.DataType) == argumentCount)
-                return candidate;
-        }
+        if (name.Length > MaximumNameLength)
+            return [];
 
-        return null;
+        return TokensByName.TryGetValue(characters[..Encoding.Latin1.GetChars(name, characters)], out var tokens) ? tokens : [];
     }
 
-    internal static bool IsTextToken(ReadOnlySpan<char> name) => TokensByName.ContainsKey(name);
-
-    private static int GetArgumentCount(TokenDataType dataType) => dataType switch
+    private static Token?[] CreateHashTable()
     {
-        TokenDataType.Section => 0,
-        TokenDataType.Vector2 or TokenDataType.BoneWeight or TokenDataType.UShortString or TokenDataType.IntString => 2,
-        TokenDataType.Vector3 or TokenDataType.Vector316Bit or TokenDataType.BoneInfo => 3,
-        TokenDataType.Vector4 or TokenDataType.Vector48Bit or TokenDataType.UShortStringX3 or TokenDataType.Tri or TokenDataType.Tri16 => 4,
-        _ => 1,
-    };
+        var table = new Token?[ushort.MaxValue + 1];
+
+        foreach (var token in Tokens)
+            table[token.Hash] = token;
+
+        return table;
+    }
 
     private static ushort[] CreateCrcTable()
     {

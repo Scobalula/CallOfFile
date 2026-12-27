@@ -194,7 +194,7 @@ public abstract class TokenWriter : IDisposable
                 WriteShort(name, (short)integer.Value);
                 break;
             case (TokenDataType.UShort, TokenDataUInt integer):
-                WriteUShort(name, (ushort)integer.Value);
+                WriteUShort(name, ToUShort(name, integer.Value));
                 break;
             case (TokenDataType.Int, TokenDataInt integer):
                 WriteInt(name, integer.Value);
@@ -230,10 +230,10 @@ public abstract class TokenWriter : IDisposable
                 WriteUVSet(name, uvSet.UVs);
                 break;
             case (TokenDataType.UShortString, TokenDataUIntString value):
-                WriteUShortString(name, (ushort)value.IntegerValue, value.StringValue);
+                WriteUShortString(name, ToUShort(name, value.IntegerValue), value.StringValue);
                 break;
             case (TokenDataType.UShortStringX3, TokenDataUIntStringX3 value):
-                WriteUShortStringX3(name, (ushort)value.IntegerValue, value.StringValue1, value.StringValue2, value.StringValue3);
+                WriteUShortStringX3(name, ToUShort(name, value.IntegerValue), value.StringValue1, value.StringValue2, value.StringValue3);
                 break;
             case (TokenDataType.IntString, TokenDataUIntString value):
                 WriteIntString(name, value.IntegerValue, value.StringValue);
@@ -263,4 +263,6 @@ public abstract class TokenWriter : IDisposable
     /// Completes the file and releases the resources used by the writer.
     /// </summary>
     public abstract void Dispose();
+
+    private protected static ushort ToUShort(string name, long value) => value is >= ushort.MinValue and <= ushort.MaxValue ? (ushort)value : throw new InvalidDataException($"{value} is out of range for {name}.");
 }

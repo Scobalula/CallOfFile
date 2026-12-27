@@ -2,6 +2,9 @@
 // Call of File - By Scobalula
 // Refer to LICENSE.md for license information.
 // -----------------------------------------------
+using System.Text;
+using System.Text.Unicode;
+
 namespace CallOfFile;
 
 /// <summary>
@@ -58,9 +61,31 @@ public abstract class TokenReader : IDisposable
     }
 
     /// <summary>
+    /// Copies all remaining tokens to the provided writer, using multiple threads for large files.
+    /// </summary>
+    /// <param name="writer">The writer to copy to.</param>
+    public virtual void CopyTo(TokenWriter writer) => writer.WriteTokens(ReadTokens());
+
+    /// <summary>
     /// Releases the resources used by the reader.
     /// </summary>
     public virtual void Dispose()
     {
     }
+
+    private protected static byte[] ReadAllBytes(Stream stream)
+    {
+        if (stream.CanSeek)
+        {
+            var data = GC.AllocateUninitializedArray<byte>(checked((int)Math.Max(stream.Length - stream.Position, 0)));
+            stream.ReadExactly(data);
+            return data;
+        }
+
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
+
+    private protected static string Decode(ReadOnlySpan<byte> text) => (Utf8.IsValid(text) ? Encoding.UTF8 : Encoding.Latin1).GetString(text);
 }
